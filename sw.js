@@ -1,4 +1,4 @@
-const CACHE_NAME = 'xiushen-maoxuan-pwa-v34';
+const CACHE_NAME = 'xiushen-maoxuan-pwa-v35';
 const CORPUS_CACHE_NAME = 'xiushen-maoxuan-corpus-v1';
 const VALID_CACHES = [CACHE_NAME, CORPUS_CACHE_NAME];
 

@@ -1165,9 +1165,9 @@ mark.hl-none:hover {
   white-space: pre-wrap;
   word-break: break-word;
 }
-.guess-item.done .guess-item-text {
-  text-decoration: line-through;
-  color: var(--ink-3);
+.guess-item.done {
+  border-left: 2.5px solid var(--green);
+  background: var(--done-bg);
 }
 .guess-item-ans {
   margin-left: 22px;
