@@ -1,9 +1,12 @@
-import { SRS_INTERVALS } from './constants.js';
+import { SRS_INTERVALS, CRITICAL_QUESTIONS } from './constants.js';
 import { icon } from './icons.js';
-import { esc, toast } from './utils.js';
+import { todayStr, esc, toast } from './utils.js';
+import { showPrompt } from './dialog.js';
 import {
   getState,
   saveState,
+  markDeletedId,
+  unmarkDeletedId,
   getBooks,
   getCorpusMap,
   getArtNote,
@@ -140,19 +143,19 @@ export function renderQuizCard() {
   z.innerHTML = `
     <div class="flashcard">
       <div class="muted">间隔重复抽考 · 第 ${quizI + 1} / ${quizQ.length} 题 · 当前熟练度 Lv.${curLvl}</div>
-      <div class="fc-q">${esc(note.triggerQ || `请闭卷回想《${art.t}》的一句话招式是什么？`)}</div>
+      <div class="fc-q" style="white-space:pre-wrap;">${esc(note.triggerQ || `请闭卷回想《${art.t}》的合卷扎记是什么？`)}</div>
       ${
         !quizRev
           ? `
         <div class="muted" style="margin-bottom:14px;">先别偷看！闭眼想 10 秒：这对应哪本书哪一篇？破局招式是什么？</div>
-        <button class="btn btn-primary" onclick="revealQuizAnswer()">翻开对照招式</button>
+        <button class="btn btn-primary" onclick="revealQuizAnswer()">翻开对照扎记</button>
       `
           : `
         <div class="fc-ans">
           <p><strong>对应篇目：</strong>${art.bookTitle ? `《${esc(art.bookTitle)}》· ` : ''}《${esc(art.t)}》（${esc(art.d || art.v)} · 已画圈 ${sealedCount(art.id)} 轮）</p>
-          <p><strong>一句话招式：</strong>${esc(note.move || '（未填）')}</p>
-          ${note.beads ? `<p><strong>串珠关联：</strong>${esc(note.beads)}</p>` : ''}
-          ${latestItem ? `<p><strong>当时批注：</strong>${latestItem.quote ? '「' + esc(latestItem.quote) + '」' : ''}${esc(latestItem.text)}</p>` : ''}
+          <p style="white-space:pre-wrap;"><strong>合卷扎记：</strong>${esc(note.move || '（未填）')}</p>
+          ${note.beads ? `<p style="white-space:pre-wrap;"><strong>跨篇串珠：</strong>${esc(note.beads)}</p>` : ''}
+          ${latestItem ? `<p style="white-space:pre-wrap;"><strong>当时批注：</strong>${latestItem.quote ? '「' + esc(latestItem.quote) + '」' : ''}${esc(latestItem.text)}</p>` : ''}
         </div>
         <div class="flex" style="justify-content:center;">
           <button class="btn btn-amber" onclick="markQuizFuzzy()">${icon('rotate-ccw', 'ic-sm')}模糊（明日复考）</button>
@@ -171,6 +174,7 @@ export function setHubBookFilter(bookId) {
 }
 
 export function renderHubTable() {
+  renderCriticalHub();
   const state = getState();
   const books = getBooks();
   const allTouched = getTouchedArticles();
@@ -224,8 +228,8 @@ export function renderHubTable() {
             ${cats}
           </div>
         </td>
-        <td>${note.move ? esc(note.move) : '<span class="muted">待封存提炼</span>'}</td>
-        <td>${note.triggerQ ? esc(note.triggerQ) : '<span class="muted">待写场景问句</span>'}</td>
+        <td style="white-space:pre-wrap;">${note.move ? esc(note.move) : '<span class="muted">待封存扎记</span>'}</td>
+        <td style="white-space:pre-wrap;">${note.triggerQ ? esc(note.triggerQ) : '<span class="muted">待写遇时知用</span>'}</td>
         <td>
           <div class="muted">批注 ${annos} 条 · 实修 ${(note.practices || []).length} 次</div>
           ${note.beads ? `<div style="font-size:12px; color:var(--blue); margin-top:3px;">${esc(note.beads)}</div>` : ''}
@@ -271,4 +275,171 @@ export function jumpReRead(id) {
   requestSwitchView('study');
   requestRenderAll();
   toast(`已打开《${getCorpusMap()[id].t}》第 ${curRound().round} 读`);
+}
+
+// ==================== 遇事审辨 · 批判性思维六问检验卡 ====================
+export function renderCriticalHub() {
+  const grid = document.getElementById('ctCheckGrid');
+  if (grid && !grid.dataset.ready) {
+    grid.dataset.ready = '1';
+    grid.innerHTML = CRITICAL_QUESTIONS.map(
+      (q) => `
+      <div class="ct-q-card" id="ctCard_${q.id}">
+        <label class="ct-q-lbl">
+          <input type="checkbox" id="ctChk_${q.id}" onchange="toggleCriticalFlag('${q.id}', this.checked)" />
+          <div>
+            <div class="ct-q-title">${esc(q.title)}</div>
+            <div class="ct-q-hint">${esc(q.hint)}</div>
+          </div>
+        </label>
+        <div class="ct-q-note">
+          <input type="text" id="ctNote_${q.id}" placeholder="写一句你发现的疑点（选填）…" />
+        </div>
+      </div>
+    `
+    ).join('');
+  }
+
+  const state = getState();
+  const logs = Array.isArray(state.ctLogs) ? state.ctLogs : [];
+  const badge = document.getElementById('ctLogCountBadge');
+  if (badge) {
+    badge.style.display = logs.length ? 'inline-flex' : 'none';
+    badge.textContent = `${logs.length} 条档案`;
+  }
+  const wrap = document.getElementById('ctHistoryWrap');
+  const listEl = document.getElementById('ctHistoryList');
+  if (!wrap || !listEl) return;
+  if (!logs.length) {
+    wrap.style.display = 'none';
+    listEl.innerHTML = '';
+    return;
+  }
+  wrap.style.display = 'block';
+  listEl.innerHTML = logs
+    .map((item) => {
+      const tagsHtml = (item.flags || [])
+        .map((f) => `<span class="badge b-blue">${esc(f.short)}${f.note ? '：' + esc(f.note.slice(0, 18)) + (f.note.length > 18 ? '…' : '') : ''}</span>`)
+        .join('');
+      return `
+      <div class="ct-log-item">
+        <div class="between" style="gap:6px;">
+          <span class="muted">${esc(item.date || '')}</span>
+          <span class="flex" style="gap:3px;">
+            <button type="button" class="btn btn-xs btn-ghost" onclick="editCriticalRecord('${item.id}')">改结论</button>
+            <button type="button" class="btn btn-xs btn-ghost" onclick="deleteCriticalRecord('${item.id}')">删</button>
+          </span>
+        </div>
+        <div class="ct-log-claim">「${esc(item.claim || '')}」</div>
+        ${tagsHtml ? `<div class="flex" style="gap:4px; margin-top:4px;">${tagsHtml}</div>` : ''}
+        ${item.verdict ? `<div class="ct-log-verdict">${esc(item.verdict)}</div>` : ''}
+      </div>
+    `;
+    })
+    .join('');
+}
+
+export function toggleCriticalFlag(qId, checked) {
+  const card = document.getElementById('ctCard_' + qId);
+  if (card) card.classList.toggle('flagged', !!checked);
+  if (checked) {
+    setTimeout(() => document.getElementById('ctNote_' + qId)?.focus(), 20);
+  }
+}
+
+export function collectCriticalDraft() {
+  const claim = (document.getElementById('ctClaimInput')?.value || '').trim();
+  const verdict = (document.getElementById('ctVerdictInput')?.value || '').trim();
+  const flags = [];
+  CRITICAL_QUESTIONS.forEach((q) => {
+    const chk = document.getElementById('ctChk_' + q.id);
+    if (chk && chk.checked) {
+      const note = (document.getElementById('ctNote_' + q.id)?.value || '').trim();
+      flags.push({ id: q.id, short: q.short, title: q.title, note });
+    }
+  });
+  return { claim, verdict, flags };
+}
+
+export function resetCriticalForm() {
+  const claimEl = document.getElementById('ctClaimInput');
+  const verdictEl = document.getElementById('ctVerdictInput');
+  if (claimEl) claimEl.value = '';
+  if (verdictEl) verdictEl.value = '';
+  CRITICAL_QUESTIONS.forEach((q) => {
+    const chk = document.getElementById('ctChk_' + q.id);
+    const note = document.getElementById('ctNote_' + q.id);
+    const card = document.getElementById('ctCard_' + q.id);
+    if (chk) chk.checked = false;
+    if (note) note.value = '';
+    if (card) card.classList.remove('flagged');
+  });
+}
+
+export function saveCriticalRecord() {
+  const { claim, verdict, flags } = collectCriticalDraft();
+  if (!claim) {
+    toast('请先粘贴或写下待审辨的观点');
+    document.getElementById('ctClaimInput')?.focus();
+    return;
+  }
+  const state = getState();
+  if (!Array.isArray(state.ctLogs)) state.ctLogs = [];
+  const nowTs = Date.now();
+  state.ctLogs.unshift({
+    id: 'ct_' + nowTs,
+    date: todayStr(),
+    claim,
+    flags,
+    verdict,
+    updatedAt: nowTs
+  });
+  resetCriticalForm();
+  saveState();
+  renderCriticalHub();
+  toast('已存入审辨档案');
+}
+
+export async function editCriticalRecord(id) {
+  const state = getState();
+  const target = (state.ctLogs || []).find((x) => x.id === id);
+  if (!target) return;
+  const nv = await showPrompt({
+    title: '修改审辨结论',
+    label: `观点：「${(target.claim || '').slice(0, 40)}${(target.claim || '').length > 40 ? '…' : ''}」`,
+    value: target.verdict || '',
+    placeholder: '写下你的冷静判断或 AI 拆解要点…（Ctrl+Enter 保存）',
+    multiline: true,
+    confirmText: '保存结论'
+  });
+  if (nv === null) return;
+  target.verdict = nv.trim();
+  target.updatedAt = Date.now();
+  saveState();
+  renderCriticalHub();
+  toast('审辨结论已更新');
+}
+
+export function deleteCriticalRecord(id) {
+  const state = getState();
+  if (!Array.isArray(state.ctLogs)) return;
+  const pos = state.ctLogs.findIndex((x) => x.id === id);
+  if (pos === -1) return;
+  const removed = JSON.parse(JSON.stringify(state.ctLogs[pos]));
+  state.ctLogs.splice(pos, 1);
+  markDeletedId(id);
+  saveState();
+  renderCriticalHub();
+  toast('已删除审辨记录', {
+    actionLabel: '撤销',
+    onAction: () => {
+      const s = getState();
+      if (!Array.isArray(s.ctLogs)) s.ctLogs = [];
+      unmarkDeletedId(removed.id);
+      s.ctLogs.splice(Math.min(pos, s.ctLogs.length), 0, removed);
+      saveState();
+      renderCriticalHub();
+      toast('已恢复审辨记录');
+    }
+  });
 }

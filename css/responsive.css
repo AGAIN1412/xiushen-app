@@ -6,6 +6,9 @@
     height: auto;
     min-height: calc(100vh - 56px);
   }
+  .pane-resizer {
+    display: none !important;
+  }
   .pane-left,
   .pane-right {
     position: fixed;
@@ -46,9 +49,13 @@
   }
   .mob-backdrop.show { display: block; }
 
-  .pane-center {
+  .pane-center,
+  .reader-stage {
     overflow: visible;
     min-height: calc(100vh - 56px);
+  }
+  .recite-blind-veil {
+    position: fixed;
   }
   .reader-scroll { padding: 18px 14px 136px; }
 
@@ -149,6 +156,10 @@
   textarea,
   select {
     font-size: 16px;
+  }
+  .pane-right .right-scroll textarea,
+  .pane-right .right-scroll input[type="text"] {
+    font-size: var(--pane-input-fs);
   }
   .seven-check-lbl { min-height: 36px; font-size: 15px; }
   .seven-check-lbl input[type="checkbox"] { width: 20px; height: 20px; }

@@ -58,6 +58,7 @@
   --shadow-lg: 0 18px 44px rgba(24, 20, 17, 0.22);
   --reader-fs: 17px;
   --note-fs: 14px;
+  --pane-input-fs: 14px;
 }
 
 [data-theme="sage"] {

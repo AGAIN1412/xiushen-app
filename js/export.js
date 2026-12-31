@@ -50,7 +50,7 @@ export function copyHubMd() {
   const lines = [
     '# 经典精读多篇串珠总表',
     '',
-    '| 书籍 | 篇名 | 轮次 | 一句话招式 | 场景触发问句 | 串珠关联 |',
+    '| 书籍 | 篇名 | 轮次 | 合卷扎记 | 遇时知用 | 跨篇串珠 |',
     '| :--- | :--- | :--- | :--- | :--- | :--- |',
     ...list.map(
       ({ art, note }) =>
@@ -64,13 +64,13 @@ export function buildReadingMarkdown() {
   const state = getState();
   const clean = (s) => String(s || '').replace(/\|/g, '｜').replace(/\n/g, ' ');
   const list = getTouchedArticles();
-  const cLabel = { red: '要害', blue: '质疑', yellow: '联想', none: '随手记' };
+  const cLabel = { red: '要害', blue: '质疑', yellow: '切己', none: '释义' };
   return [
     '# 经典精读与批注档案',
     `> 导出日期：${todayStr()} ｜ 已封存篇数：${Object.values(state.notes).filter((n) => n.status === 'done').length} 篇`,
     '',
     '## 一、遇事查招总表',
-    '| 书籍 | 篇名 | 轮次 | 一句话招式 | 场景触发问句 | 串珠关联 |',
+    '| 书籍 | 篇名 | 轮次 | 合卷扎记 | 遇时知用 | 跨篇串珠 |',
     '| :--- | :--- | :--- | :--- | :--- | :--- |',
     ...(list.length
       ? list.map(
@@ -83,13 +83,13 @@ export function buildReadingMarkdown() {
     ...list
       .flatMap(({ art, note }) => [
         `### ${art.bookTitle ? `《${art.bookTitle}》· ` : ''}《${art.t}》（${art.d || art.v}）`,
-        `- **一句话招式**：${note.move || '（未填）'}`,
-        `- **场景触发问句**：${note.triggerQ || '（未填）'}`,
-        note.beads ? `- **串珠关联**：${note.beads}` : '',
+        `- **合卷扎记**：${note.move ? note.move.replace(/\n/g, '\n  ') : '（未填）'}`,
+        `- **遇时知用**：${note.triggerQ ? note.triggerQ.replace(/\n/g, '\n  ') : '（未填）'}`,
+        note.beads ? `- **跨篇串珠**：${note.beads.replace(/\n/g, '\n  ')}` : '',
         ...(note.rounds || []).flatMap((r) => [
           `#### 第 ${r.round} 读（${r.date}${r.sealed ? ' · 已画圈' : ''}）`,
           r.bg ? `- **历史坐标**：${r.bg}` : '',
-          r.guess ? `- **读前先猜**：${r.guess}` : '',
+          r.guess ? `- **读前立问**：${r.guess.replace(/\n/g, '\n  ')}` : '',
           ...(r.items && r.items.length
             ? [
                 '- **原文划线与眉批**：',
@@ -102,7 +102,12 @@ export function buildReadingMarkdown() {
           r.groupNotes ? `- **AI 读书小组纪要**：\n  ${r.groupNotes.replace(/\n/g, '\n  ')}` : ''
         ]),
         ...(note.practices && note.practices.length
-          ? ['#### 无字之书', ...note.practices.map((p) => `- ${p.date} [${p.result}]：${p.event}`)]
+          ? [
+              '#### 无字之书',
+              ...note.practices.map(
+                (p) => `- ${p.date} [${p.result}]：${String(p.event || '').replace(/\n/g, '\n  ')}`
+              )
+            ]
           : []),
         ''
       ])
@@ -171,6 +176,7 @@ export function importJSON(ev) {
       restored.rike = Object.assign(base.rike, p.rike || {});
       restored.rike.config = Object.assign(defaultRikeConfig(), restored.rike.config || {});
       if (!Array.isArray(restored.categories)) restored.categories = base.categories;
+      if (!Array.isArray(restored.ctLogs)) restored.ctLogs = [];
       if (!Array.isArray(restored.deletedIds)) restored.deletedIds = [];
       if (!restored.readPositions || typeof restored.readPositions !== 'object') {
         restored.readPositions = {};

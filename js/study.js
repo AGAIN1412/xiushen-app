@@ -1,4 +1,4 @@
-import { VOLUME_LIST } from './constants.js';
+import { VOLUME_LIST, CRITICAL_QUESTIONS } from './constants.js';
 import { icon } from './icons.js';
 import { todayStr, esc, openModal, closeModal, toast } from './utils.js';
 import { showConfirm, showPrompt } from './dialog.js';
@@ -13,7 +13,6 @@ import {
   searchFullText,
   getCorpus,
   getCorpusMap,
-  inferType,
   getArtNote,
   curArt,
   curNote,
@@ -36,6 +35,7 @@ let scrollSaveTimer = null;
 let scrollSyncTimer = null;
 let sentenceMode = false;
 let focusMode = false;
+let reciteBlind = false;
 let sentencePickerState = null;
 
 let tTotal = 900;
@@ -46,6 +46,7 @@ let lastIsMobileViewport = window.innerWidth <= 820;
 let lastPopDragTs = 0;
 let activePopFilterItemId = null;
 let activePopOriginItemId = null;
+let noteFeedFilter = 'all'; // 'all' | 'thought' | 'red' | 'blue' | 'yellow' | 'none'
 
 function formatNoteTime() {
   const now = new Date();
@@ -105,6 +106,36 @@ export function toggleFocusMode(forceVal) {
     closeMobileDrawers();
     toast('已进入专注阅读模式（按 Esc 或 F 退出）', { duration: 1800 });
   }
+}
+
+export function isReciteBlind() {
+  return reciteBlind;
+}
+
+export function toggleReciteBlind(forceVal) {
+  const next = typeof forceVal === 'boolean' ? forceVal : !reciteBlind;
+  reciteBlind = next;
+  const center = document.querySelector('.pane-center');
+  if (center) center.classList.toggle('recite-blind', reciteBlind);
+  const btn = document.getElementById('btnReciteBlind');
+  if (btn) {
+    btn.classList.toggle('active-toggle', reciteBlind);
+    btn.innerHTML = reciteBlind
+      ? `${icon('eye', 'ic-sm')}<span>已合卷·展文</span>`
+      : `${icon('eye-off', 'ic-sm')}<span>合卷遮文</span>`;
+  }
+  if (reciteBlind) {
+    hideSelToolbar();
+    hideFnPopover();
+    hideNotePopover();
+    toast('已合卷遮住原文，请凭记忆写扎记或自答（按 Esc 展开）', { duration: 2000 });
+  }
+}
+
+export function jumpOutlinePara(pIdx) {
+  if (reciteBlind) toggleReciteBlind(false);
+  if (window.innerWidth <= 960) closeMobileDrawers();
+  scrollToPara(pIdx);
 }
 
 export function openImgLightbox(src, caption) {
@@ -178,19 +209,70 @@ export function adjustNoteFont(delta) {
   toast(`批注字号：${state.noteFontSize}px`, { duration: 1100 });
 }
 
+export function adjustPaneInputFont(delta) {
+  const state = getState();
+  state.paneInputFontSize = Math.max(12, Math.min(22, (state.paneInputFontSize || 14) + delta));
+  applyFontAndSidebar();
+  saveState(true);
+  toast(`右侧框内字体：${state.paneInputFontSize}px`, { duration: 1100 });
+}
+
+const PANE_MIN_LEFT = 190;
+const PANE_MAX_LEFT = 460;
+const PANE_MIN_RIGHT = 280;
+const PANE_MAX_RIGHT = 640;
+const PANE_MIN_CENTER = 360;
+
+function applyPaneWidths() {
+  const ws = document.getElementById('workspaceGrid');
+  if (!ws) return;
+  const state = getState();
+  const wsW = ws.clientWidth || Math.min(window.innerWidth, 1600);
+  const collapsed = !!state.sidebarCollapsed;
+  const defLeft = window.innerWidth <= 1180 ? 235 : 268;
+  const defRight = window.innerWidth <= 1180 ? 340 : 390;
+
+  let leftW = Number(state.paneLeftW) || 0;
+  let rightW = Number(state.paneRightW) || 0;
+
+  if (window.innerWidth > 960 && wsW > 0) {
+    const resizerBudget = collapsed ? 6 : 12;
+    const effRight = rightW || defRight;
+    if (leftW) {
+      const maxL = Math.max(PANE_MIN_LEFT, Math.min(PANE_MAX_LEFT, wsW - effRight - resizerBudget - PANE_MIN_CENTER));
+      leftW = Math.max(PANE_MIN_LEFT, Math.min(maxL, Math.round(leftW)));
+    }
+    const effLeft = collapsed ? 0 : leftW || defLeft;
+    if (rightW) {
+      const maxR = Math.max(PANE_MIN_RIGHT, Math.min(PANE_MAX_RIGHT, wsW - effLeft - resizerBudget - PANE_MIN_CENTER));
+      rightW = Math.max(PANE_MIN_RIGHT, Math.min(maxR, Math.round(rightW)));
+    }
+  }
+
+  if (leftW) ws.style.setProperty('--left-w', leftW + 'px');
+  else ws.style.removeProperty('--left-w');
+  if (rightW) ws.style.setProperty('--right-w', rightW + 'px');
+  else ws.style.removeProperty('--right-w');
+}
+
 export function applyFontAndSidebar() {
   const state = getState();
   const bodyFs = state.fontSize || 17;
   const noteFs = state.noteFontSize || 14;
+  const paneFs = state.paneInputFontSize || 14;
   document.documentElement.style.setProperty('--reader-fs', bodyFs + 'px');
   document.documentElement.style.setProperty('--note-fs', noteFs + 'px');
+  document.documentElement.style.setProperty('--pane-input-fs', paneFs + 'px');
   const bfsEl = document.getElementById('cfgReaderFsVal');
   if (bfsEl) bfsEl.textContent = `${bodyFs}px`;
   const nfsEl = document.getElementById('cfgNoteFsVal');
   if (nfsEl) nfsEl.textContent = `${noteFs}px`;
+  const pfsEl = document.getElementById('cfgPaneInputFsVal');
+  if (pfsEl) pfsEl.textContent = `${paneFs}px`;
   document
     .getElementById('workspaceGrid')
     ?.classList.toggle('sidebar-collapsed', !!state.sidebarCollapsed);
+  applyPaneWidths();
 }
 
 // ==================== READING PROGRESS & SCROLL MEMORY ====================
@@ -701,6 +783,10 @@ export async function selectArticle(id, skipConfirm = false) {
   }
   const nextNote = getArtNote(id, false);
   state.activeRoundIdx = nextNote ? nextNote.rounds.length - 1 : 0;
+  noteFeedFilter = 'all';
+  if (reciteBlind) toggleReciteBlind(false);
+  const gInp = document.getElementById('s1GuessInput');
+  if (gInp) gInp.value = '';
   clearPendingQuote();
   hideSelToolbar();
   hideFnPopover();
@@ -741,7 +827,8 @@ function formatTextWithHighlightsAndFootnotes(rawText, paraHighlights) {
   // Render older items first so newer/shorter items sit cleanly on top
   const ordered = (paraHighlights || []).slice().reverse();
   ordered.forEach((h) => {
-    if (!h.quote || !h.color || h.color === 'none') return;
+    if (!h.quote) return;
+    const hlColor = h.color || 'none';
     let start = -1;
     let end = -1;
     if (
@@ -762,7 +849,7 @@ function formatTextWithHighlightsAndFootnotes(rawText, paraHighlights) {
     }
     if (start !== -1 && end > start) {
       for (let i = start; i < end; i++) {
-        marks[i] = { color: h.color, id: h.id };
+        marks[i] = { color: hlColor, id: h.id };
       }
     }
   });
@@ -1019,13 +1106,13 @@ function getAdjacentArticles(artId) {
 function renderColorDots(itemId, curColor, popParaIdx) {
   const cur = curColor || 'none';
   const opts = [
-    ['red', '要害（红）'],
-    ['blue', '质疑（蓝）'],
-    ['yellow', '联想（黄）'],
-    ['none', '取消高亮 / 随手记（灰）']
+    ['red', '要害（红 · 核心论断）'],
+    ['blue', '质疑（蓝 · 批驳划界）'],
+    ['yellow', '切己（黄 · 照镜联想）'],
+    ['none', '释义（灰 · 概念扫障）']
   ];
   const pArg = typeof popParaIdx === 'number' ? popParaIdx : -1;
-  return `<span class="c-dots" title="点击随时更换批注颜色">${opts
+  return `<span class="c-dots" title="点击随时切换标记分类">${opts
     .map(
       ([c, lbl]) =>
         `<button type="button" class="c-dot cd-${c} ${cur === c ? 'active' : ''}" title="换为：${lbl}" onclick="event.stopPropagation(); changeNoteColor('${itemId}', '${c}', ${pArg})"></button>`
@@ -1053,10 +1140,10 @@ export function changeNoteColor(id, newColor, popParaIdx) {
   const names = {
     red: '要害（红）',
     blue: '质疑（蓝）',
-    yellow: '联想（黄）',
-    none: '取消高亮（保留批注）'
+    yellow: '切己（黄）',
+    none: '释义（灰 · 虚线下划线）'
   };
-  toast(`已更换颜色：${names[newColor] || newColor}`);
+  toast(`已切换分类：${names[newColor] || newColor}`);
 }
 
 export function setNoteDisplayMode(mode) {
@@ -1083,11 +1170,6 @@ export function renderReader() {
     .querySelectorAll('#noteModeSeg button')
     .forEach((b) => b.classList.toggle('active', b.dataset.nm === mode));
   const fnMap = parseFootnoteMap(a.n);
-
-  const aType = n ? n.type : inferType(a.t);
-  const tb = document.getElementById('readerTypeBadge');
-  tb.textContent = aType === 'strategy' ? '局势战略篇 ⇄' : '思想方法篇 ⇄';
-  tb.className = 'badge ' + (aType === 'strategy' ? 'b-red' : 'b-blue');
 
   const headings = [];
   a.b.forEach((p, idx) => {
@@ -1354,7 +1436,7 @@ export function refreshNotePopoverContent(paraIdx, focusItemId) {
     items
       .map(
         (it) => `
-    <div class="note-pop-item ${it.color && it.color !== 'none' ? 'c-' + it.color : ''}">
+    <div class="note-pop-item c-${it.color || 'none'}">
       <div class="between" style="margin-bottom:4px;">
         <span class="muted">第${it.roundNum}读 · ${esc(it.time)}</span>
         ${renderColorDots(it.id, it.color, paraIdx)}
@@ -1363,7 +1445,7 @@ export function refreshNotePopoverContent(paraIdx, focusItemId) {
       <div style="white-space:pre-wrap;">${it.text ? esc(it.text) : '<span class="muted">（仅划线，点“改文字”可补写眉批）</span>'}</div>
       <div class="flex" style="justify-content:flex-end; margin-top:5px; gap:3px;">
         <button class="btn btn-xs btn-ghost" onclick="event.stopPropagation(); hideNotePopover(); editNoteText('${it.id}');">改文字</button>
-        <button class="btn btn-xs btn-ghost" onclick="event.stopPropagation(); hideNotePopover(); focusNoteItem('${it.id}');">右侧定位</button>
+        <button class="btn btn-xs btn-ghost" onclick="event.stopPropagation(); hideNotePopover(); focusNoteItem('${it.id}', true);">右侧定位</button>
         <button class="btn btn-xs btn-ghost" onclick="event.stopPropagation(); deleteNoteItem('${it.id}', ${it.rIdx}); refreshNotePopoverContent(${paraIdx});">删</button>
       </div>
     </div>
@@ -1519,10 +1601,10 @@ export function quickHighlight(color) {
   hideSelToolbar();
   saveState();
   requestRenderAll();
-  toast({ red: '已标为要害', blue: '已标为质疑', yellow: '已标为联想' }[color] || '已划线');
+  toast({ red: '已标为要害', blue: '已标为质疑', yellow: '已标为切己', none: '已标为释义' }[color] || '已划线');
 }
 
-export function highlightAndAnnotate() {
+export function highlightAndAnnotate(presetColor) {
   if (!activeSelection) return;
   setPendingQuote(
     activeSelection.paraIdx,
@@ -1530,6 +1612,11 @@ export function highlightAndAnnotate() {
     activeSelection.startOffset,
     activeSelection.endOffset
   );
+  if (presetColor) {
+    const sel = document.getElementById('inColor');
+    if (sel) sel.value = presetColor;
+  }
+  onInColorChange();
   window.getSelection().removeAllRanges();
   hideSelToolbar();
   if (focusMode) toggleFocusMode(false);
@@ -1573,6 +1660,283 @@ export function askAiOnSelection() {
   openSwitchBrainModal(txt);
 }
 
+export function onInColorChange() {
+  const bar = document.getElementById('ctChipBar');
+  const sel = document.getElementById('inColor');
+  if (!bar || !sel) return;
+  const isDoubt = sel.value === 'blue';
+  bar.style.display = isDoubt ? 'flex' : 'none';
+  if (isDoubt && !bar.dataset.ready) {
+    bar.dataset.ready = '1';
+    bar.innerHTML =
+      `<span class="ct-chip-lbl">${icon('shield', 'ic-sm')}审辨6问</span>` +
+      CRITICAL_QUESTIONS.map(
+        (q) =>
+          `<button type="button" class="ct-chip-btn" title="${esc(q.title + ' — ' + q.hint)}" onclick="insertCriticalStarter('${q.id}')">${esc(q.short)}</button>`
+      ).join('');
+  }
+}
+
+export function insertCriticalStarter(qId) {
+  const q = CRITICAL_QUESTIONS.find((x) => x.id === qId);
+  const box = document.getElementById('inNote');
+  if (!q || !box) return;
+  const cur = box.value.trim();
+  box.value = cur ? `${cur}\n${q.starter}` : q.starter;
+  box.focus();
+  box.setSelectionRange(box.value.length, box.value.length);
+  autoGrowTextarea(box, 56, 200);
+}
+
+export function setNoteFeedFilter(f) {
+  noteFeedFilter = f || 'all';
+  renderRightPane();
+}
+
+function autoGrowTextarea(el, minH = 56, maxH = 240) {
+  if (!el) return;
+  if (!el.value.trim()) {
+    el.style.height = minH + 'px';
+    return;
+  }
+  el.style.height = 'auto';
+  el.style.height = Math.min(maxH, Math.max(minH, el.scrollHeight + 2)) + 'px';
+}
+
+const DEFAULT_PRAC_TAGS = ['管用 · 跑通了', '部分有效 · 需微调', '失灵 · 踩到边界'];
+
+function autoGrowRightTextareas() {
+  autoGrowTextarea(document.getElementById('s1Bg'), 72, 180);
+  autoGrowTextarea(document.getElementById('s1GuessInput'), 34, 120);
+  autoGrowTextarea(document.getElementById('s4Move'), 76, 260);
+  autoGrowTextarea(document.getElementById('s4Trigger'), 56, 180);
+  autoGrowTextarea(document.getElementById('s4Beads'), 36, 140);
+  autoGrowTextarea(document.getElementById('pracEv'), 56, 220);
+}
+
+function getGuessItemsView(r) {
+  if (Array.isArray(r.guessItems)) return r.guessItems;
+  const raw = (r.guess || '').trim();
+  if (!raw) return [];
+  return raw
+    .split(/\n+/)
+    .map((line) => line.replace(/^\s*(?:\d+[.、)）]|[-•*])\s*/, '').trim())
+    .filter(Boolean)
+    .map((text, idx) => ({
+      id: `q_legacy_${r.round || 1}_${idx}`,
+      text,
+      done: false,
+      updatedAt: Number(r.updatedAt || 0)
+    }));
+}
+
+function ensureMutableGuessItems(r) {
+  if (!Array.isArray(r.guessItems)) {
+    r.guessItems = getGuessItemsView(r);
+  }
+  return r.guessItems;
+}
+
+function syncGuessTextFromItems(r) {
+  const arr = Array.isArray(r.guessItems) ? r.guessItems : [];
+  r.guess = arr
+    .map(
+      (it, i) =>
+        `${i + 1}. ${it.text}${it.answer && it.answer.trim() ? `\n   答：${it.answer.trim()}` : ''}`
+    )
+    .join('\n');
+}
+
+export function onGuessInput() {
+  autoGrowTextarea(document.getElementById('s1GuessInput'), 34, 120);
+}
+
+export function addGuessItem() {
+  const inp = document.getElementById('s1GuessInput');
+  const txt = (inp?.value || '').trim();
+  if (!txt) {
+    toast('请输入 1 个读前想搞懂的问题');
+    inp?.focus();
+    return;
+  }
+  const n = curNote();
+  const r = curRound();
+  const items = ensureMutableGuessItems(r);
+  const nowTs = Date.now();
+  items.push({ id: 'q_' + nowTs, text: txt, answer: '', done: false, updatedAt: nowTs });
+  syncGuessTextFromItems(r);
+  r.updatedAt = nowTs;
+  n.updatedAt = nowTs;
+  if (n.status === 'todo') n.status = 'reading';
+  if (inp) {
+    inp.value = '';
+    autoGrowTextarea(inp, 34, 120);
+  }
+  saveState();
+  renderRightPane();
+}
+
+export async function answerGuessItem(qid) {
+  const n = curNote();
+  const r = curRound();
+  const items = ensureMutableGuessItems(r);
+  const target = items.find((x) => x.id === qid);
+  if (!target) return;
+  const nv = await showPrompt({
+    title: '读后作答（SQ3R 复述闭环）',
+    label: `问：${target.text}`,
+    value: target.answer || '',
+    placeholder: '合上原文，用自己的话简答这个问题…（Ctrl+Enter 保存，填完自动勾选）',
+    multiline: true,
+    confirmText: '保存回答'
+  });
+  if (nv === null) return;
+  const clean = nv.trim();
+  const nowTs = Date.now();
+  target.answer = clean;
+  if (clean) target.done = true;
+  target.updatedAt = nowTs;
+  syncGuessTextFromItems(r);
+  r.updatedAt = nowTs;
+  n.updatedAt = nowTs;
+  if (n.status === 'todo' && clean) n.status = 'reading';
+  markDateActive();
+  saveState();
+  renderRightPane();
+  toast(clean ? '已记下你的读后作答' : '已清空该题回答');
+}
+
+export function toggleGuessItem(qid, checked) {
+  const n = curNote();
+  const r = curRound();
+  const items = ensureMutableGuessItems(r);
+  const target = items.find((x) => x.id === qid);
+  if (!target) return;
+  const nowTs = Date.now();
+  target.done = !!checked;
+  target.updatedAt = nowTs;
+  r.updatedAt = nowTs;
+  n.updatedAt = nowTs;
+  saveState();
+  renderRightPane();
+}
+
+export async function editGuessItem(qid) {
+  const n = curNote();
+  const r = curRound();
+  const items = ensureMutableGuessItems(r);
+  const target = items.find((x) => x.id === qid);
+  if (!target) return;
+  const nv = await showPrompt({
+    title: '修改读前立问',
+    label: '问题内容',
+    value: target.text || '',
+    placeholder: '写下想搞懂的问题…（Ctrl+Enter 保存）',
+    multiline: true,
+    confirmText: '保存修改'
+  });
+  if (nv === null) return;
+  const clean = nv.trim();
+  if (!clean) {
+    toast('问题不能为空');
+    return;
+  }
+  const nowTs = Date.now();
+  target.text = clean;
+  target.updatedAt = nowTs;
+  syncGuessTextFromItems(r);
+  r.updatedAt = nowTs;
+  n.updatedAt = nowTs;
+  saveState();
+  renderRightPane();
+  toast('问题已更新');
+}
+
+export function deleteGuessItem(qid) {
+  const state = getState();
+  const artId = curArt().id;
+  const rIdx = state.activeRoundIdx;
+  const n = curNote();
+  const r = curRound();
+  const items = ensureMutableGuessItems(r);
+  const pos = items.findIndex((x) => x.id === qid);
+  if (pos === -1) return;
+  const removed = JSON.parse(JSON.stringify(items[pos]));
+  items.splice(pos, 1);
+  markDeletedId(qid);
+  syncGuessTextFromItems(r);
+  const nowTs = Date.now();
+  r.updatedAt = nowTs;
+  n.updatedAt = nowTs;
+  saveState();
+  renderRightPane();
+  toast('已删除立问', {
+    actionLabel: '撤销',
+    onAction: () => {
+      const targetNote = getArtNote(artId, true);
+      const targetRd = targetNote.rounds[rIdx];
+      if (!targetRd) return;
+      unmarkDeletedId(removed.id);
+      const arr = ensureMutableGuessItems(targetRd);
+      arr.splice(Math.min(pos, arr.length), 0, removed);
+      syncGuessTextFromItems(targetRd);
+      targetRd.updatedAt = Date.now();
+      targetNote.updatedAt = Date.now();
+      saveState();
+      renderRightPane();
+      toast('已恢复立问');
+    }
+  });
+}
+
+function renderPracResOptions(selectedVal) {
+  const sel = document.getElementById('pracRes');
+  if (!sel) return;
+  const custom = Array.isArray(getState().customPracTags) ? getState().customPracTags : [];
+  const allTags = [...DEFAULT_PRAC_TAGS, ...custom.filter((t) => t && !DEFAULT_PRAC_TAGS.includes(t))];
+  const curVal = selectedVal || (sel.value && sel.value !== '__custom__' ? sel.value : DEFAULT_PRAC_TAGS[0]);
+  sel.innerHTML =
+    allTags.map((t) => `<option value="${esc(t)}">${esc(t)}</option>`).join('') +
+    '<option value="__custom__">＋ 添加自定义状态…</option>';
+  sel.value = allTags.includes(curVal) ? curVal : DEFAULT_PRAC_TAGS[0];
+}
+
+function pracBadgeClass(res) {
+  if (!res) return 'b-green';
+  if (res.includes('失灵') || res.includes('踩')) return 'b-red';
+  if (res.includes('部分') || res.includes('微调')) return 'b-amber';
+  if (res.includes('管用') || res.includes('跑通')) return 'b-green';
+  return 'b-blue';
+}
+
+export function onPracEvInput() {
+  autoGrowTextarea(document.getElementById('pracEv'), 56, 220);
+}
+
+export async function onPracResChange(sel) {
+  if (!sel || sel.value !== '__custom__') return;
+  const tag = await showPrompt({
+    title: '新增实修状态标签',
+    label: '自定义状态（可重复选用，支持跨设备同步）',
+    value: '',
+    placeholder: '如：顿悟 · 照见习气 / 待二次验证 / 反面教训',
+    confirmText: '添加标签'
+  });
+  const clean = (tag || '').trim();
+  if (!clean) {
+    renderPracResOptions(DEFAULT_PRAC_TAGS[0]);
+    return;
+  }
+  const state = getState();
+  if (!Array.isArray(state.customPracTags)) state.customPracTags = [];
+  if (!DEFAULT_PRAC_TAGS.includes(clean) && !state.customPracTags.includes(clean)) {
+    state.customPracTags.push(clean);
+    saveState();
+  }
+  renderPracResOptions(clean);
+  toast(`已添加状态「${clean}」`);
+}
+
 // ==================== RIGHT PANE: 4-STEP WORKBENCH ====================
 export function renderRightPane() {
   const a = curArt();
@@ -1612,6 +1976,32 @@ export function renderRightPane() {
 
   const fnMap = parseFootnoteMap(a.n);
   document.getElementById('btnEditorial').style.display = fnMap['*'] ? 'inline-flex' : 'none';
+
+  // SQ3R Survey: render article ## headings outline when available
+  const outlineBox = document.getElementById('s1OutlineBox');
+  const outlineTitle = document.getElementById('s1OutlineTitle');
+  const outlineList = document.getElementById('s1OutlineList');
+  if (outlineBox && outlineList) {
+    const headings = [];
+    (a.b || []).forEach((p, idx) => {
+      if (p.startsWith('## ')) headings.push({ idx, text: p.slice(3).trim() });
+    });
+    if (headings.length) {
+      outlineBox.style.display = 'block';
+      if (outlineTitle) outlineTitle.textContent = `鸟瞰全篇小节骨架（${headings.length} 节 · 点击跳转）`;
+      outlineList.innerHTML = headings
+        .map(
+          (h, i) =>
+            `<button type="button" class="s1-outline-item" onclick="jumpOutlinePara(${h.idx})"><span class="s1-outline-idx">${i + 1}.</span><span>${esc(h.text)}</span></button>`
+        )
+        .join('');
+    } else {
+      outlineBox.style.display = 'none';
+      outlineBox.open = false;
+      outlineList.innerHTML = '';
+    }
+  }
+
   const isMaoxuan = !a.bookId || a.bookId === 'maoxuan';
   const bgLbl = document.getElementById('s1BgLbl');
   const bgIn = document.getElementById('s1Bg');
@@ -1626,26 +2016,92 @@ export function renderRightPane() {
       : '这篇直指什么现实困境、破除了哪种常见误区？（可点「AI背景」提炼）';
   }
   bgIn.value = r.bg || '';
-  document.getElementById('s1Guess').value = r.guess || '';
-  const aType = n ? n.type : inferType(a.t);
-  document.getElementById('s1GuessLbl').textContent = !isMaoxuan
-    ? '30秒照镜子：读前我对这个问题的直觉与平时常犯的惯性？'
-    : aType === 'strategy'
-      ? '30秒先猜破局：换作我处在这个死局，第一反应会怎么打/怎么办？'
-      : '30秒照镜子：读前我对这个概念的直觉与平时犯过的毛病？';
+  const guessLbl = document.getElementById('s1GuessLbl');
+  if (guessLbl) {
+    guessLbl.innerHTML = '读前立问 <small>（先提 1–3 个想搞懂的问题，带着问题读）</small>';
+  }
+  const guessListEl = document.getElementById('s1GuessList');
+  if (guessListEl) {
+    const gItems = getGuessItemsView(r);
+    if (!gItems.length) {
+      guessListEl.style.display = 'none';
+      guessListEl.innerHTML = '';
+    } else {
+      guessListEl.style.display = 'flex';
+      guessListEl.innerHTML = gItems
+        .map(
+          (q) => `
+        <div class="guess-item ${q.done ? 'done' : ''}">
+          <div class="guess-item-top">
+            <label class="guess-item-main">
+              <input type="checkbox" ${q.done ? 'checked' : ''} onchange="toggleGuessItem('${q.id}', this.checked)" />
+              <span class="guess-item-text">${esc(q.text)}</span>
+            </label>
+            <span class="flex" style="gap:2px; flex-shrink:0;">
+              <button type="button" class="btn btn-xs btn-ghost" style="color:var(--green);" onclick="answerGuessItem('${q.id}')">${q.answer && q.answer.trim() ? '改答' : '答'}</button>
+              <button type="button" class="btn btn-xs btn-ghost" onclick="editGuessItem('${q.id}')">改</button>
+              <button type="button" class="btn btn-xs btn-ghost" onclick="deleteGuessItem('${q.id}')">删</button>
+            </span>
+          </div>
+          ${q.answer && q.answer.trim() ? `<div class="guess-item-ans" onclick="answerGuessItem('${q.id}')" title="点击修改回答">答：${esc(q.answer)}</div>` : ''}
+        </div>
+      `
+        )
+        .join('');
+    }
+  }
 
   const mobCntEl = document.getElementById('mobNoteCnt');
-  if (mobCntEl) mobCntEl.textContent = r.items && r.items.length ? `(${r.items.length})` : '';
+  const allRoundItems = r.items || [];
+  if (mobCntEl) mobCntEl.textContent = allRoundItems.length ? `(${allRoundItems.length})` : '';
+  onInColorChange();
 
+  const filterBar = document.getElementById('anFilterBar');
   const feed = document.getElementById('anFeed');
-  if (!r.items || !r.items.length) {
+  if (!allRoundItems.length) {
+    if (filterBar) filterBar.style.display = 'none';
     feed.innerHTML =
-      '<div class="muted" style="text-align:center; padding:10px; background:var(--bg); border-radius:7px;">划选原文即可高亮或写眉批，手机端也可点「逐句勾选」按句标记。</div>';
+      '<div class="muted" style="text-align:center; padding:10px; background:var(--bg); border-radius:7px;">划选原文即可标要害 / 质疑 / 切己 / 释义，手机端也可点「逐句」按句标记。</div>';
   } else {
-    feed.innerHTML = r.items
-      .map((it) => {
-        const cCls = it.color && it.color !== 'none' ? 'c-' + it.color : '';
-        return `
+    const counts = {
+      all: allRoundItems.length,
+      thought: allRoundItems.filter((x) => x.color && x.color !== 'none').length,
+      red: allRoundItems.filter((x) => x.color === 'red').length,
+      blue: allRoundItems.filter((x) => x.color === 'blue').length,
+      yellow: allRoundItems.filter((x) => x.color === 'yellow').length,
+      none: allRoundItems.filter((x) => !x.color || x.color === 'none').length
+    };
+    const pills = [
+      ['all', `全部 ${counts.all}`],
+      ...(counts.none > 0 ? [['thought', `仅思考 ${counts.thought}`]] : []),
+      ...(counts.red > 0 ? [['red', `要害 ${counts.red}`]] : []),
+      ...(counts.blue > 0 ? [['blue', `质疑 ${counts.blue}`]] : []),
+      ...(counts.yellow > 0 ? [['yellow', `切己 ${counts.yellow}`]] : []),
+      ...(counts.none > 0 ? [['none', `释义 ${counts.none}`]] : [])
+    ];
+    if (!pills.some(([k]) => k === noteFeedFilter)) noteFeedFilter = 'all';
+    if (filterBar) {
+      filterBar.style.display = pills.length > 1 ? 'flex' : 'none';
+      filterBar.innerHTML = pills
+        .map(
+          ([k, lbl]) =>
+            `<button type="button" class="an-filter-chip ${noteFeedFilter === k ? 'active' : ''}" onclick="setNoteFeedFilter('${k}')">${lbl}</button>`
+        )
+        .join('');
+    }
+
+    const visibleItems = allRoundItems.filter((it) => {
+      if (noteFeedFilter === 'all') return true;
+      if (noteFeedFilter === 'thought') return it.color && it.color !== 'none';
+      if (noteFeedFilter === 'none') return !it.color || it.color === 'none';
+      return it.color === noteFeedFilter;
+    });
+
+    feed.innerHTML = visibleItems.length
+      ? visibleItems
+          .map((it) => {
+            const cCls = it.color && it.color !== 'none' ? 'c-' + it.color : 'c-none';
+            return `
         <div class="an-item ${cCls}" id="note-${it.id}">
           <div class="between" style="margin-bottom:5px;">
             <div class="flex" style="gap:5px;">
@@ -1662,8 +2118,9 @@ export function renderRightPane() {
           ${it.text ? `<div class="an-text">${esc(it.text)}</div>` : '<div class="muted" style="font-style:italic;">（仅划线，点“改”可补写眉批）</div>'}
         </div>
       `;
-      })
-      .join('');
+          })
+          .join('')
+      : '<div class="muted" style="text-align:center; padding:10px; background:var(--bg); border-radius:7px;">当前筛选下暂无批注</div>';
   }
 
   const prevBox = document.getElementById('prevRoundsBox');
@@ -1675,7 +2132,7 @@ export function renderRightPane() {
         (pr, i) => `
       <div class="prev-round-card">
         <strong class="flex" style="gap:5px;"><span class="rd-dot ${cls(i)}"></span>第 ${pr.round} 读（${pr.date}）</strong>
-        ${pr.guess ? `<div class="muted">先猜：${esc(pr.guess)}</div>` : ''}
+        ${pr.guess ? `<div class="muted" style="white-space:pre-wrap;">立问：${esc(pr.guess)}</div>` : ''}
         ${(pr.items || []).map((x) => `<div style="margin-top:3px;">• ${x.quote ? '「' + esc(x.quote.slice(0, 22)) + '」' : ''}${esc(x.text)}</div>`).join('')}
       </div>
     `
@@ -1694,22 +2151,29 @@ export function renderRightPane() {
   document.getElementById('s4Move').value = n ? n.move || '' : '';
   document.getElementById('s4Trigger').value = n ? n.triggerQ || '' : '';
   document.getElementById('s4Beads').value = n ? n.beads || '' : '';
+  autoGrowRightTextareas();
 
+  renderPracResOptions();
   const pracs = n && n.practices ? n.practices : [];
   document.getElementById('pracCnt').textContent = pracs.length;
   document.getElementById('pracList').innerHTML = pracs.length
     ? pracs
         .map(
           (p) => `
-        <div style="padding:7px 9px; background:var(--bg); border-radius:6px; margin-bottom:5px; font-size:12px;">
-          <div class="between"><span class="badge b-green">${esc(p.date)} · ${esc(p.result)}</span>
-          <button class="btn btn-xs btn-ghost" onclick="deletePractice('${p.id}')">删</button></div>
-          <div style="margin-top:3px;">${esc(p.event)}</div>
+        <div class="prac-item">
+          <div class="between" style="gap:6px;">
+            <span class="badge ${pracBadgeClass(p.result)}">${esc(p.date)} · ${esc(p.result)}</span>
+            <span class="flex" style="gap:2px;">
+              <button type="button" class="btn btn-xs btn-ghost" onclick="editPractice('${p.id}')">改</button>
+              <button type="button" class="btn btn-xs btn-ghost" onclick="deletePractice('${p.id}')">删</button>
+            </span>
+          </div>
+          <div class="prac-item-text">${esc(p.event)}</div>
         </div>
       `
         )
         .join('')
-    : '<div class="muted">遇事用上再补记。</div>';
+    : '<div class="muted">遇事用上再随缘补记，可随时添加多条实修记录。</div>';
 }
 
 export function scrollToPara(pIdx) {
@@ -1720,8 +2184,16 @@ export function scrollToPara(pIdx) {
   setTimeout(() => el.classList.remove('flash'), 1200);
 }
 
-export function focusNoteItem(id) {
-  const el = document.getElementById('note-' + id);
+export function focusNoteItem(id, openDrawerOnMobile = false) {
+  let el = document.getElementById('note-' + id);
+  if (!el && noteFeedFilter !== 'all') {
+    noteFeedFilter = 'all';
+    renderRightPane();
+    el = document.getElementById('note-' + id);
+  }
+  if (openDrawerOnMobile && window.innerWidth <= 820) {
+    openMobileDrawer('right');
+  }
   if (el) {
     el.scrollIntoView({ behavior: 'smooth', block: 'center' });
     el.style.boxShadow = '0 0 0 2px var(--red)';
@@ -1739,6 +2211,7 @@ export function saveRoundField(field, val) {
   r.updatedAt = nowTs;
   n.updatedAt = nowTs;
   if (n.status === 'todo' && val.trim()) n.status = 'reading';
+  if (field === 'bg') autoGrowTextarea(document.getElementById('s1Bg'), 72, 180);
   saveState();
 }
 
@@ -1746,20 +2219,17 @@ export function saveArtField(field, val) {
   const n = curNote();
   n[field] = val;
   n.updatedAt = Date.now();
+  if (field === 'move') autoGrowTextarea(document.getElementById('s4Move'), 76, 260);
+  else if (field === 'triggerQ') autoGrowTextarea(document.getElementById('s4Trigger'), 56, 180);
+  else if (field === 'beads') autoGrowTextarea(document.getElementById('s4Beads'), 36, 140);
   saveState();
-}
-
-export function toggleArticleType() {
-  const n = curNote();
-  n.type = n.type === 'strategy' ? 'method' : 'strategy';
-  n.updatedAt = Date.now();
-  saveState();
-  renderReader();
-  renderRightPane();
 }
 
 export function switchRound(idx) {
   getState().activeRoundIdx = idx;
+  noteFeedFilter = 'all';
+  const gInp = document.getElementById('s1GuessInput');
+  if (gInp) gInp.value = '';
   saveState(true);
   renderRightPane();
 }
@@ -1812,7 +2282,10 @@ export async function deleteRound(idx) {
   const prevRoundsSnap = JSON.parse(JSON.stringify(n.rounds));
   const prevRoundIdx = state.activeRoundIdx;
   const prevStatus = n.status;
-  const removedItemIds = (target.items || []).map((it) => it.id).filter(Boolean);
+  const removedItemIds = [
+    ...(target.items || []).map((it) => it.id),
+    ...(target.guessItems || []).map((q) => q.id)
+  ].filter(Boolean);
   const lastOldRoundNum = n.rounds[n.rounds.length - 1].round;
 
   n.rounds.splice(idx, 1);
@@ -1883,7 +2356,7 @@ export function submitNote() {
     updatedAt: nowTs,
     paraIdx: pendingQuote ? pendingQuote.paraIdx : -1,
     quote: pendingQuote ? pendingQuote.quote : '',
-    color: pendingQuote && color === 'none' ? 'red' : color,
+    color: color || 'red',
     text
   };
   if (pendingQuote && typeof pendingQuote.startOffset === 'number') {
@@ -1971,7 +2444,7 @@ export function sealCurrentArticle() {
   }
 
   if (!n.move.trim() || !n.triggerQ.trim()) {
-    toast('封存前，请先填好「一句话招式」和「场景触发问句」');
+    toast('封存画圈前，请先写好「合卷扎记」和「遇时知用」');
     return;
   }
   r.sealed = true;
@@ -1990,20 +2463,62 @@ export function sealCurrentArticle() {
 }
 
 export function addPractice() {
-  const ev = document.getElementById('pracEv').value.trim();
-  const res = document.getElementById('pracRes').value;
+  const evEl = document.getElementById('pracEv');
+  const selEl = document.getElementById('pracRes');
+  const ev = (evEl?.value || '').trim();
+  const res = selEl && selEl.value !== '__custom__' ? selEl.value : DEFAULT_PRAC_TAGS[0];
   if (!ev) {
     toast('请写下现实应用情况');
+    evEl?.focus();
     return;
   }
   const n = curNote();
-  n.practices.unshift({ id: 'pr_' + Date.now(), date: todayStr(), event: ev, result: res });
-  n.updatedAt = Date.now();
+  const nowTs = Date.now();
+  n.practices.unshift({
+    id: 'pr_' + nowTs,
+    date: todayStr(),
+    event: ev,
+    result: res,
+    updatedAt: nowTs
+  });
+  n.updatedAt = nowTs;
   markDateActive();
-  document.getElementById('pracEv').value = '';
+  if (evEl) {
+    evEl.value = '';
+    autoGrowTextarea(evEl, 56, 220);
+  }
+  const det = document.getElementById('pracDetails');
+  if (det) det.open = true;
   saveState();
   renderRightPane();
-  toast('已存入无字之书');
+  toast('已添加至无字之书');
+}
+
+export async function editPractice(pid) {
+  const n = curNote();
+  const target = (n.practices || []).find((x) => x.id === pid);
+  if (!target) return;
+  const nv = await showPrompt({
+    title: '修改无字之书实修记录',
+    label: `${target.date || ''} · ${target.result || ''}`,
+    value: target.event || '',
+    placeholder: '写下现实应用经过与体悟…（Ctrl+Enter 保存）',
+    multiline: true,
+    confirmText: '保存修改'
+  });
+  if (nv === null) return;
+  const clean = nv.trim();
+  if (!clean) {
+    toast('内容不能为空');
+    return;
+  }
+  const nowTs = Date.now();
+  target.event = clean;
+  target.updatedAt = nowTs;
+  n.updatedAt = nowTs;
+  saveState();
+  renderRightPane();
+  toast('实修记录已更新');
 }
 
 export function deletePractice(pid) {
@@ -2168,10 +2683,106 @@ function makePopoverDraggable(popId, handleId) {
   handle.addEventListener('pointercancel', endDrag);
 }
 
+function initPaneResizers() {
+  const ws = document.getElementById('workspaceGrid');
+  if (!ws) return;
+
+  const bindResizer = (elId, side) => {
+    const handle = document.getElementById(elId);
+    if (!handle) return;
+
+    let dragging = false;
+    let pointerId = null;
+    let startX = 0;
+    let startW = 0;
+    let otherW = 0;
+    let wsW = 0;
+
+    handle.addEventListener('pointerdown', (e) => {
+      if (window.innerWidth <= 960) return;
+      if (e.button !== undefined && e.button !== 0) return;
+      const state = getState();
+      if (side === 'left' && state.sidebarCollapsed) return;
+
+      const leftPane = document.getElementById('paneLeft');
+      const rightPane = document.getElementById('paneRight');
+      wsW = ws.clientWidth || window.innerWidth;
+      startX = e.clientX;
+      startW = side === 'left' ? leftPane.getBoundingClientRect().width : rightPane.getBoundingClientRect().width;
+      otherW =
+        side === 'left'
+          ? rightPane.getBoundingClientRect().width
+          : state.sidebarCollapsed
+            ? 0
+            : leftPane.getBoundingClientRect().width;
+
+      dragging = true;
+      pointerId = e.pointerId;
+      handle.classList.add('dragging');
+      document.body.classList.add('pane-resizing');
+      try {
+        handle.setPointerCapture(e.pointerId);
+      } catch {}
+      e.preventDefault();
+    });
+
+    handle.addEventListener('pointermove', (e) => {
+      if (!dragging || e.pointerId !== pointerId) return;
+      const dx = e.clientX - startX;
+      const state = getState();
+      const resizerBudget = state.sidebarCollapsed ? 6 : 12;
+
+      if (side === 'left') {
+        const maxL = Math.max(PANE_MIN_LEFT, Math.min(PANE_MAX_LEFT, wsW - otherW - resizerBudget - PANE_MIN_CENTER));
+        const nextW = Math.round(Math.max(PANE_MIN_LEFT, Math.min(maxL, startW + dx)));
+        ws.style.setProperty('--left-w', nextW + 'px');
+        state.paneLeftW = nextW;
+      } else {
+        const maxR = Math.max(PANE_MIN_RIGHT, Math.min(PANE_MAX_RIGHT, wsW - otherW - resizerBudget - PANE_MIN_CENTER));
+        const nextW = Math.round(Math.max(PANE_MIN_RIGHT, Math.min(maxR, startW - dx)));
+        ws.style.setProperty('--right-w', nextW + 'px');
+        state.paneRightW = nextW;
+      }
+    });
+
+    const finishDrag = (e) => {
+      if (!dragging || (e.pointerId !== undefined && e.pointerId !== pointerId)) return;
+      dragging = false;
+      pointerId = null;
+      handle.classList.remove('dragging');
+      document.body.classList.remove('pane-resizing');
+      try {
+        if (e.pointerId !== undefined) handle.releasePointerCapture(e.pointerId);
+      } catch {}
+      saveState(true);
+    };
+
+    handle.addEventListener('pointerup', finishDrag);
+    handle.addEventListener('pointercancel', finishDrag);
+
+    handle.addEventListener('dblclick', () => {
+      const state = getState();
+      if (side === 'left') {
+        delete state.paneLeftW;
+        toast('已恢复左侧目录默认宽度', { duration: 1200 });
+      } else {
+        delete state.paneRightW;
+        toast('已恢复右侧工作台默认宽度', { duration: 1200 });
+      }
+      applyPaneWidths();
+      saveState(true);
+    });
+  };
+
+  bindResizer('resizerLeft', 'left');
+  bindResizer('resizerRight', 'right');
+}
+
 // ==================== DOM LISTENERS ====================
 export function initStudyListeners() {
   makePopoverDraggable('fnPopover', 'fnPopHead');
   makePopoverDraggable('notePopover', 'notePopHead');
+  initPaneResizers();
 
   document.addEventListener('click', (e) => {
     if (Date.now() - lastPopDragTs < 180) return;
@@ -2213,12 +2824,19 @@ export function initStudyListeners() {
       lastIsMobileViewport = isMob;
       if (getCurrentView() === 'study') renderReader();
     }
+    if (window.innerWidth > 960) applyPaneWidths();
   });
 
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible' && tId) tickTimer();
   });
 
+  document.getElementById('s1GuessInput')?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+      e.preventDefault();
+      addGuessItem();
+    }
+  });
   document.getElementById('inNote')?.addEventListener('keydown', (e) => {
     if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') submitNote();
   });
@@ -2235,7 +2853,7 @@ export function initStudyListeners() {
     }
   });
   document.getElementById('pracEv')?.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') {
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
       e.preventDefault();
       addPractice();
     }

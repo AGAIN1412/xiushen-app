@@ -47,6 +47,7 @@ import {
   runSwitchBrain,
   askStudyGroupAI,
   askClusterAI,
+  askCriticalThinkAI,
   openSettingsModal,
   toggleCfgBox,
   saveSettings
@@ -54,6 +55,9 @@ import {
 import {
   isFocusMode,
   toggleFocusMode,
+  isReciteBlind,
+  toggleReciteBlind,
+  jumpOutlinePara,
   openImgLightbox,
   toggleImgLightboxZoom,
   closeImgLightbox,
@@ -62,6 +66,7 @@ import {
   toggleSidebar,
   adjustFont,
   adjustNoteFont,
+  adjustPaneInputFont,
   applyFontAndSidebar,
   restoreReadPosition,
   renderBookShelf,
@@ -100,12 +105,20 @@ import {
   annotateParagraph,
   clearPendingQuote,
   askAiOnSelection,
+  onInColorChange,
+  insertCriticalStarter,
+  setNoteFeedFilter,
+  onGuessInput,
+  addGuessItem,
+  answerGuessItem,
+  toggleGuessItem,
+  editGuessItem,
+  deleteGuessItem,
   renderRightPane,
   scrollToPara,
   focusNoteItem,
   saveRoundField,
   saveArtField,
-  toggleArticleType,
   switchRound,
   startNewRound,
   deleteRound,
@@ -114,7 +127,10 @@ import {
   editNoteText,
   deleteNoteItem,
   sealCurrentArticle,
+  onPracEvInput,
+  onPracResChange,
   addPractice,
+  editPractice,
   deletePractice,
   setTimer,
   updateClock,
@@ -132,7 +148,12 @@ import {
   setHubBookFilter,
   renderHubTable,
   jumpArticle,
-  jumpReRead
+  jumpReRead,
+  toggleCriticalFlag,
+  saveCriticalRecord,
+  editCriticalRecord,
+  deleteCriticalRecord,
+  resetCriticalForm
 } from './hub.js';
 import {
   renderRikeView,
@@ -267,6 +288,10 @@ function initGlobalShortcuts() {
       }
       if (isFocusMode()) {
         toggleFocusMode(false);
+        return;
+      }
+      if (isReciteBlind()) {
+        toggleReciteBlind(false);
       }
       return;
     }
@@ -305,6 +330,8 @@ function bindGlobalHandlers() {
     runCmdkItem,
     // Study & Reader
     toggleFocusMode,
+    toggleReciteBlind,
+    jumpOutlinePara,
     openImgLightbox,
     toggleImgLightboxZoom,
     closeImgLightbox,
@@ -313,6 +340,7 @@ function bindGlobalHandlers() {
     toggleSidebar,
     adjustFont,
     adjustNoteFont,
+    adjustPaneInputFont,
     setCatalogMode,
     selectBook,
     setVolFilter,
@@ -344,11 +372,19 @@ function bindGlobalHandlers() {
     annotateParagraph,
     clearPendingQuote,
     askAiOnSelection,
+    onInColorChange,
+    insertCriticalStarter,
+    setNoteFeedFilter,
+    onGuessInput,
+    addGuessItem,
+    answerGuessItem,
+    toggleGuessItem,
+    editGuessItem,
+    deleteGuessItem,
     scrollToPara,
     focusNoteItem,
     saveRoundField,
     saveArtField,
-    toggleArticleType,
     switchRound,
     startNewRound,
     deleteRound,
@@ -357,7 +393,10 @@ function bindGlobalHandlers() {
     editNoteText,
     deleteNoteItem,
     sealCurrentArticle,
+    onPracEvInput,
+    onPracResChange,
     addPractice,
+    editPractice,
     deletePractice,
     setTimer,
     toggleTimer,
@@ -372,6 +411,11 @@ function bindGlobalHandlers() {
     renderHubTable,
     jumpArticle,
     jumpReRead,
+    toggleCriticalFlag,
+    saveCriticalRecord,
+    editCriticalRecord,
+    deleteCriticalRecord,
+    resetCriticalForm,
     // Rike
     startDueReviewFromRike,
     adoptYesterdayPlan,
@@ -401,6 +445,7 @@ function bindGlobalHandlers() {
     runSwitchBrain,
     askStudyGroupAI,
     askClusterAI,
+    askCriticalThinkAI,
     openSettingsModal,
     toggleCfgBox,
     saveSettings,

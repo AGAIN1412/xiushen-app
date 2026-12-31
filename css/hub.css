@@ -101,3 +101,103 @@ th {
 }
 tr:last-child td { border-bottom: none; }
 tbody tr:hover { background: var(--row-hover); }
+
+/* Critical Thinking 6-Question Hub Card */
+.ct-hub-card {
+  padding: 0;
+  overflow: hidden;
+}
+.ct-hub-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 15px 20px;
+  cursor: pointer;
+  list-style: none;
+  flex-wrap: wrap;
+}
+.ct-hub-summary::-webkit-details-marker { display: none; }
+.ct-hub-card[open] .ct-hub-summary {
+  border-bottom: 1px solid var(--border);
+  background: var(--bg);
+}
+.ct-hub-body {
+  padding: 16px 20px 20px;
+}
+.ct-check-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+@media (max-width: 720px) {
+  .ct-check-grid { grid-template-columns: 1fr; }
+}
+.ct-q-card {
+  padding: 9px 11px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  transition: border-color 0.14s, background 0.14s;
+}
+.ct-q-card.flagged {
+  border-color: rgba(42, 82, 130, 0.42);
+  background: var(--blue-bg);
+}
+.ct-q-lbl {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  cursor: pointer;
+}
+.ct-q-lbl input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  flex-shrink: 0;
+  accent-color: var(--blue);
+  cursor: pointer;
+}
+.ct-q-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+  line-height: 1.4;
+}
+.ct-q-hint {
+  font-size: 11.5px;
+  color: var(--ink-3);
+  margin-top: 2px;
+  line-height: 1.45;
+}
+.ct-q-note {
+  margin-top: 7px;
+  display: none;
+}
+.ct-q-card.flagged .ct-q-note {
+  display: block;
+}
+.ct-log-item {
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--blue);
+  margin-bottom: 8px;
+}
+.ct-log-item:last-child { margin-bottom: 0; }
+.ct-log-claim {
+  font-family: var(--serif);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+  margin: 5px 0;
+  white-space: pre-wrap;
+}
+.ct-log-verdict {
+  font-size: 13px;
+  color: var(--ink-2);
+  white-space: pre-wrap;
+  line-height: 1.6;
+  margin-top: 5px;
+}

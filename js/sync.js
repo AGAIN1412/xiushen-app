@@ -154,6 +154,9 @@ export function buildCloudPayload(s) {
   delete clone.sidebarCollapsed;
   delete clone.fontSize;
   delete clone.noteFontSize;
+  delete clone.paneInputFontSize;
+  delete clone.paneLeftW;
+  delete clone.paneRightW;
   delete clone.theme;
   delete clone.readPositions;
   return clone;
@@ -277,11 +280,24 @@ function mergeRikeDay(ld, rd, localTs, remoteTs, delSet) {
   return out;
 }
 
+function formatGuessItemsText(items) {
+  return (items || [])
+    .map(
+      (q, i) =>
+        `${i + 1}. ${q.text}${q.answer && q.answer.trim() ? `\n   答：${q.answer.trim()}` : ''}`
+    )
+    .join('\n');
+}
+
 function cleanSingleNote(rawNote, artId, delSet) {
   const cp = JSON.parse(JSON.stringify(rawNote));
   cp.rounds = (cp.rounds || []).filter((rd) => !delSet.has(`rd_${artId}_${rd.round}`));
   cp.rounds.forEach((rd) => {
     rd.items = (rd.items || []).filter((it) => !delSet.has(it.id));
+    if (Array.isArray(rd.guessItems)) {
+      rd.guessItems = rd.guessItems.filter((q) => q && !delSet.has(q.id));
+      rd.guess = formatGuessItemsText(rd.guessItems);
+    }
   });
   if (!cp.rounds.length) {
     cp.rounds = [{ round: 1, date: todayStr(), bg: '', guess: '', items: [], groupNotes: '', sealed: false }];
@@ -325,10 +341,14 @@ export function mergeStates(localS, remoteS) {
   const delSet = new Set([...(localS.deletedIds || []), ...(remoteS.deletedIds || [])]);
   out.deletedIds = Array.from(delSet).slice(-2000);
 
-  // 2. Activity dates union
+  // 2. Activity dates & custom practice tags union
   out.activityDates = Array.from(
     new Set([...(localS.activityDates || []), ...(remoteS.activityDates || [])])
   ).sort();
+  const mergedPracTags = Array.from(
+    new Set([...(remoteS.customPracTags || []), ...(localS.customPracTags || [])].filter(Boolean))
+  );
+  if (mergedPracTags.length) out.customPracTags = mergedPracTags;
 
   // 3. Custom categories merge by ID (timestamp-aware so removals don't resurrect!)
   const catMap = new Map();
@@ -419,11 +439,20 @@ export function mergeStates(localS, remoteS) {
       mNote.lastReviewDate = srsSrc.lastReviewDate || srsAlt.lastReviewDate;
     }
 
-    // Merge practices by ID
+    // Merge practices by ID (timestamp-aware so edits don't get overwritten)
     const pMap = new Map();
-    [...(rn.practices || []), ...(ln.practices || [])].forEach((p) => {
-      if (p && p.id && !delSet.has(p.id)) pMap.set(p.id, p);
-    });
+    const ingestPrac = (arr, fallbackTs, isLocal) => {
+      (arr || []).forEach((p) => {
+        if (!p || !p.id || delSet.has(p.id)) return;
+        const ts = Number(p.updatedAt || fallbackTs || 0);
+        const ex = pMap.get(p.id);
+        if (!ex || ts > Number(ex.updatedAt || 0) || (ts === Number(ex.updatedAt || 0) && isLocal)) {
+          pMap.set(p.id, { ...p, updatedAt: ts });
+        }
+      });
+    };
+    ingestPrac(rn.practices, rArtTs, false);
+    ingestPrac(ln.practices, lArtTs, true);
     mNote.practices = Array.from(pMap.values()).sort((a, b) =>
       String(b.id).localeCompare(String(a.id))
     );
@@ -476,16 +505,24 @@ export function mergeStates(localS, remoteS) {
           const items = Array.from(itemMap.values()).sort((a, b) =>
             String(b.id).localeCompare(String(a.id))
           );
-          mNote.rounds.push({
+          const mergedGuessItems =
+            Array.isArray(l.guessItems) || Array.isArray(r.guessItems)
+              ? mergeRikeCheckList(l.guessItems, r.guessItems, delSet, lRTs, rRTs)
+              : null;
+          const mergedRound = {
             round: rNum,
             date: l.date || r.date || todayStr(),
             bg: pickR(l.bg, r.bg),
-            guess: pickR(l.guess, r.guess),
+            guess: mergedGuessItems
+              ? formatGuessItemsText(mergedGuessItems)
+              : pickR(l.guess, r.guess),
             groupNotes: pickR(l.groupNotes, r.groupNotes),
             sealed: pLocR ? !!l.sealed : !!r.sealed,
             updatedAt: Math.max(lRTs, rRTs),
             items
-          });
+          };
+          if (mergedGuessItems) mergedRound.guessItems = mergedGuessItems;
+          mNote.rounds.push(mergedRound);
         }
       });
     if (!mNote.rounds.length) {
@@ -524,7 +561,25 @@ export function mergeStates(localS, remoteS) {
   }
   out.rike = { config: mergedConfig, days: mergedDays, months: mergedMonths };
 
-  // 6. Cross-device reading progress & per-book last-read article merge
+  // 6. Critical-thinking logs merge by ID (timestamp-aware + tombstone)
+  const ctMap = new Map();
+  const ingestCt = (arr, fallbackTs, isLocal) => {
+    (arr || []).forEach((it) => {
+      if (!it || !it.id || delSet.has(it.id)) return;
+      const ts = Number(it.updatedAt || fallbackTs || 0);
+      const ex = ctMap.get(it.id);
+      if (!ex || ts > Number(ex.updatedAt || 0) || (ts === Number(ex.updatedAt || 0) && isLocal)) {
+        ctMap.set(it.id, JSON.parse(JSON.stringify({ ...it, updatedAt: ts })));
+      }
+    });
+  };
+  ingestCt(remoteS.ctLogs, remoteTs, false);
+  ingestCt(localS.ctLogs, localTs, true);
+  out.ctLogs = Array.from(ctMap.values()).sort((a, b) =>
+    String(b.id).localeCompare(String(a.id))
+  );
+
+  // 7. Cross-device reading progress & per-book last-read article merge
   const mergedProgress = mergeTimestampedMap(localS.readProgress, remoteS.readProgress);
   out.readProgress = mergedProgress;
   out.bookLastArt = mergeTimestampedMap(localS.bookLastArt, remoteS.bookLastArt);
@@ -541,6 +596,11 @@ export function mergeStates(localS, remoteS) {
   // Keep local-only UI preferences & AI API key untouched
   out.fontSize = localS.fontSize || 17;
   out.noteFontSize = localS.noteFontSize || 14;
+  out.paneInputFontSize = localS.paneInputFontSize || 14;
+  if (localS.paneLeftW) out.paneLeftW = localS.paneLeftW;
+  else delete out.paneLeftW;
+  if (localS.paneRightW) out.paneRightW = localS.paneRightW;
+  else delete out.paneRightW;
   out.theme = localS.theme || 'paper';
   out.noteDisplayMode = localS.noteDisplayMode || 'margin';
   out.sidebarCollapsed = !!localS.sidebarCollapsed;

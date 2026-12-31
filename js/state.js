@@ -197,6 +197,7 @@ export function defaultState() {
     volFilter: '全部',
     fontSize: 17,
     noteFontSize: 14,
+    paneInputFontSize: 14,
     theme: 'paper', // 'paper' | 'sage' | 'dark'
     noteDisplayMode: 'margin', // 'bubble' | 'margin' | 'below'
     v3MarginDefaultApplied: true,
@@ -218,6 +219,7 @@ export function defaultState() {
       { id: 'cat_3', name: '战略与破局', articleIds: ['mx_001', 'mx_006', 'mx_027'] }
     ],
     notes: {},
+    ctLogs: [],
     rike: {
       config: defaultRikeConfig(),
       days: {},
@@ -238,12 +240,14 @@ function loadInitialState() {
       merged.rike = Object.assign(base.rike, p.rike || {});
       merged.rike.config = Object.assign(defaultRikeConfig(), merged.rike.config || {});
       if (!Array.isArray(merged.categories)) merged.categories = base.categories;
+      if (!Array.isArray(merged.ctLogs)) merged.ctLogs = [];
       if (!Array.isArray(merged.deletedIds)) merged.deletedIds = [];
       if (!merged.readPositions || typeof merged.readPositions !== 'object') merged.readPositions = {};
       if (!merged.readProgress || typeof merged.readProgress !== 'object') merged.readProgress = {};
       if (!merged.bookLastArt || typeof merged.bookLastArt !== 'object') merged.bookLastArt = {};
       if (!merged.theme) merged.theme = 'paper';
       if (!merged.noteFontSize) merged.noteFontSize = 14;
+      if (!merged.paneInputFontSize) merged.paneInputFontSize = 14;
       if (!merged.activeBookId) merged.activeBookId = 'maoxuan';
       if (!merged.hubBookFilter) merged.hubBookFilter = 'all';
       if (!p.v3MarginDefaultApplied) {
@@ -391,7 +395,8 @@ export function getBeadLines(excludeId) {
     if (!art) return;
     if (n.status === 'done' || (n.move && n.move.trim())) {
       const bk = art.bookShort ? `[${art.bookShort}] ` : '';
-      lines.push(`- ${bk}《${art.t}》：${(n.move || '').trim() || '（已读）'}`);
+      const summary = (n.move || '').trim().replace(/\s*\n+\s*/g, ' / ');
+      lines.push(`- ${bk}《${art.t}》：${summary || '（已读）'}`);
     }
   });
   return lines;
