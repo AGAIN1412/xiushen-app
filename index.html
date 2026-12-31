@@ -17,12 +17,12 @@
 
   <title>修身 · 时时知非</title>
 
-  <link rel="stylesheet" href="./css/tokens.css?v=13" />
-  <link rel="stylesheet" href="./css/layout.css?v=13" />
-  <link rel="stylesheet" href="./css/study.css?v=13" />
-  <link rel="stylesheet" href="./css/hub.css?v=13" />
-  <link rel="stylesheet" href="./css/rike.css?v=13" />
-  <link rel="stylesheet" href="./css/responsive.css?v=13" />
+  <link rel="stylesheet" href="./css/tokens.css?v=14" />
+  <link rel="stylesheet" href="./css/layout.css?v=14" />
+  <link rel="stylesheet" href="./css/study.css?v=14" />
+  <link rel="stylesheet" href="./css/hub.css?v=14" />
+  <link rel="stylesheet" href="./css/rike.css?v=14" />
+  <link rel="stylesheet" href="./css/responsive.css?v=14" />
 </head>
 <body>
 
@@ -137,8 +137,10 @@
       <div class="reader-toolbar">
         <div class="flex">
           <select id="sectionJump" style="width:auto; max-width:200px; padding:4px 8px; font-size:12px; display:none;" onchange="jumpToSection(this.value)"></select>
-          <button class="btn btn-xs" onclick="adjustFont(-1)" title="缩小字号">A-</button>
-          <button class="btn btn-xs" onclick="adjustFont(1)" title="放大字号">A+</button>
+          <button class="btn btn-xs" onclick="adjustFont(-1)" title="缩小正文字号">A-</button>
+          <button class="btn btn-xs" onclick="adjustFont(1)" title="放大正文字号">A+</button>
+          <button class="btn btn-xs" onclick="adjustNoteFont(-1)" title="缩小批注字号">批-</button>
+          <button class="btn btn-xs" onclick="adjustNoteFont(1)" title="放大批注字号">批+</button>
           <div class="seg" id="noteModeSeg" title="切换批注显示方式">
             <button data-nm="bubble" onclick="setNoteDisplayMode('bubble')">
               <span data-ic="message" data-ic-cls="ic-sm"></span>气泡
@@ -237,7 +239,10 @@
         <div class="step-card">
           <div class="step-head">
             <div class="step-title"><span class="step-num">2</span> 划词眉批 & 随手记</div>
-            <span class="muted">划选原文或逐句勾选</span>
+            <div class="flex" style="gap:4px;">
+              <button type="button" class="btn btn-xs" onclick="adjustNoteFont(-1)" title="缩小批注字号">批-</button>
+              <button type="button" class="btn btn-xs" onclick="adjustNoteFont(1)" title="放大批注字号">批+</button>
+            </div>
           </div>
 
           <div class="pending-quote-bar" id="pendingQuoteBar">
@@ -808,23 +813,29 @@
 
 <!-- FOOTNOTE POPOVER -->
 <div class="fn-popover" id="fnPopover">
-  <div class="between" style="margin-bottom:6px; border-bottom:1px solid var(--border); padding-bottom:5px;">
-    <strong style="font-size:12.5px; color:var(--blue);" id="fnPopTitle">原书注释</strong>
+  <div class="pop-drag-head" id="fnPopHead" title="按住顶部可拖动位置">
+    <strong class="pop-drag-title" style="color:var(--blue);">
+      <span class="pop-grip" aria-hidden="true">⋮⋮</span>
+      <span id="fnPopTitle">原书注释</span>
+    </strong>
     <button class="btn btn-xs btn-ghost" onclick="hideFnPopover()">✕</button>
   </div>
-  <div id="fnPopBody"></div>
+  <div class="pop-body-scroll" id="fnPopBody"></div>
 </div>
 
 <!-- NOTE POPOVER (气泡模式批注浮窗) -->
 <div class="note-popover" id="notePopover">
-  <div class="between" style="margin-bottom:8px; border-bottom:1px solid var(--border); padding-bottom:6px;">
-    <strong style="font-size:12.5px; color:var(--green);" id="notePopTitle">段落批注</strong>
-    <div class="flex">
+  <div class="pop-drag-head" id="notePopHead" title="按住顶部可拖动位置">
+    <strong class="pop-drag-title" style="color:var(--green);">
+      <span class="pop-grip" aria-hidden="true">⋮⋮</span>
+      <span id="notePopTitle">段落批注</span>
+    </strong>
+    <div class="flex" style="gap:4px; flex-shrink:0;">
       <button class="btn btn-xs btn-soft" id="notePopAddBtn">＋ 写眉批</button>
       <button class="btn btn-xs btn-ghost" onclick="hideNotePopover()">✕</button>
     </div>
   </div>
-  <div id="notePopBody"></div>
+  <div class="pop-body-scroll" id="notePopBody"></div>
 </div>
 
 <!-- MODAL: 逐句勾选高亮（移动端/触屏友好） -->
@@ -1039,6 +1050,26 @@
       </div>
     </div>
 
+    <!-- FONT SIZE CONTROLS -->
+    <div class="row-2" style="margin-bottom:14px;">
+      <div class="field" style="margin-bottom:0;">
+        <label>正文字号（仅存本机）</label>
+        <div class="flex">
+          <button type="button" class="btn btn-xs" onclick="adjustFont(-1)">A-</button>
+          <span class="badge b-muted" id="cfgReaderFsVal">17px</span>
+          <button type="button" class="btn btn-xs" onclick="adjustFont(1)">A+</button>
+        </div>
+      </div>
+      <div class="field" style="margin-bottom:0;">
+        <label>批注与注释字号（仅存本机）</label>
+        <div class="flex">
+          <button type="button" class="btn btn-xs" onclick="adjustNoteFont(-1)">批-</button>
+          <span class="badge b-muted" id="cfgNoteFsVal">14px</span>
+          <button type="button" class="btn btn-xs" onclick="adjustNoteFont(1)">批+</button>
+        </div>
+      </div>
+    </div>
+
     <!-- GITHUB BIDIRECTIONAL SYNC -->
     <div class="gh-box">
       <div class="between" style="margin-bottom:8px;">
@@ -1160,6 +1191,6 @@
     }
   }
 </script>
-<script type="module" src="./js/main.js?v=13"></script>
+<script type="module" src="./js/main.js?v=14"></script>
 </body>
 </html>

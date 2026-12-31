@@ -43,6 +43,7 @@ let tLeft = 900;
 let tId = null;
 let tEndTs = 0;
 let lastIsMobileViewport = window.innerWidth <= 820;
+let lastPopDragTs = 0;
 
 const isTouchDevice = () => 'ontouchstart' in window || navigator.maxTouchPoints > 0;
 
@@ -125,14 +126,30 @@ export function toggleSidebar() {
 
 export function adjustFont(delta) {
   const state = getState();
-  state.fontSize = Math.max(14, Math.min(23, (state.fontSize || 17) + delta));
+  state.fontSize = Math.max(14, Math.min(24, (state.fontSize || 17) + delta));
   applyFontAndSidebar();
   saveState(true);
+  toast(`正文字号：${state.fontSize}px`, { duration: 1100 });
+}
+
+export function adjustNoteFont(delta) {
+  const state = getState();
+  state.noteFontSize = Math.max(12, Math.min(20, (state.noteFontSize || 14) + delta));
+  applyFontAndSidebar();
+  saveState(true);
+  toast(`批注字号：${state.noteFontSize}px`, { duration: 1100 });
 }
 
 export function applyFontAndSidebar() {
   const state = getState();
-  document.documentElement.style.setProperty('--reader-fs', (state.fontSize || 17) + 'px');
+  const bodyFs = state.fontSize || 17;
+  const noteFs = state.noteFontSize || 14;
+  document.documentElement.style.setProperty('--reader-fs', bodyFs + 'px');
+  document.documentElement.style.setProperty('--note-fs', noteFs + 'px');
+  const bfsEl = document.getElementById('cfgReaderFsVal');
+  if (bfsEl) bfsEl.textContent = `${bodyFs}px`;
+  const nfsEl = document.getElementById('cfgNoteFsVal');
+  if (nfsEl) nfsEl.textContent = `${noteFs}px`;
   document
     .getElementById('workspaceGrid')
     ?.classList.toggle('sidebar-collapsed', !!state.sidebarCollapsed);
@@ -1138,7 +1155,7 @@ export function renderReader() {
                 <span class="flex" style="font-size:11px; color:var(--ink-3); font-weight:600; gap:4px;">${rdDot(it.rIdx)}第${it.roundNum}读</span>
                 ${renderColorDots(it.id, it.color)}
               </div>
-              ${it.quote ? `<div style="font-family:var(--serif); font-size:11.5px; color:var(--red-dark); margin-bottom:3px;">「${esc(it.quote.slice(0, 26))}${it.quote.length > 26 ? '…' : ''}」</div>` : ''}
+              ${it.quote ? `<div class="margin-card-quote">「${esc(it.quote.slice(0, 26))}${it.quote.length > 26 ? '…' : ''}」</div>` : ''}
               <div style="white-space:pre-wrap;">${isHlOnly ? `<span class="muted" style="cursor:pointer;" onclick="event.stopPropagation(); editNoteText('${it.id}')">（仅划线，点此补写眉批…）</span>` : esc(it.text)}</div>
               <div class="flex" style="justify-content:flex-end; margin-top:4px; gap:2px;">
                 <button class="btn btn-xs btn-ghost" style="padding:1px 5px;" onclick="event.stopPropagation(); editNoteText('${it.id}')">改</button>
@@ -1277,7 +1294,7 @@ export function refreshNotePopoverContent(paraIdx) {
         <span class="muted">第${it.roundNum}读 · ${esc(it.time)}</span>
         ${renderColorDots(it.id, it.color, paraIdx)}
       </div>
-      ${it.quote ? `<div style="font-family:var(--serif); font-size:12px; color:var(--red-dark); margin-bottom:4px;">“${esc(it.quote)}”</div>` : ''}
+      ${it.quote ? `<div class="margin-card-quote">“${esc(it.quote)}”</div>` : ''}
       <div style="white-space:pre-wrap;">${it.text ? esc(it.text) : '<span class="muted">（仅划线，点“改”可补写眉批）</span>'}</div>
       <div class="flex" style="justify-content:flex-end; margin-top:5px; gap:3px;">
         <button class="btn btn-xs btn-ghost" onclick="hideNotePopover(); editNoteText('${it.id}');">改文字</button>
@@ -1299,10 +1316,12 @@ export function showNotePopover(ev, paraIdx) {
   const pop = document.getElementById('notePopover');
   pop.classList.add('show');
   const rect = ev.target.getBoundingClientRect();
-  const pw = Math.min(380, window.innerWidth - 24);
+  const pw = pop.offsetWidth || Math.min(390, window.innerWidth - 24);
+  const ph = pop.offsetHeight || 220;
   const left = Math.max(12, Math.min(window.innerWidth - pw - 12, rect.left - pw + 40));
   let top = rect.bottom + 8;
-  if (top + 220 > window.innerHeight) top = Math.max(64, rect.top - 220);
+  if (top + ph > window.innerHeight - 12) top = Math.max(60, rect.top - ph - 8);
+  top = Math.max(12, Math.min(window.innerHeight - Math.min(ph, 120) - 12, top));
   pop.style.left = left + 'px';
   pop.style.top = top + 'px';
 }
@@ -1332,10 +1351,12 @@ export function showFnPopover(ev, key) {
   document.getElementById('fnPopBody').textContent = text;
   pop.classList.add('show');
   const rect = ev.target.getBoundingClientRect();
-  const pw = Math.min(440, window.innerWidth - 24);
+  const pw = pop.offsetWidth || Math.min(440, window.innerWidth - 24);
+  const ph = pop.offsetHeight || 160;
   const left = Math.max(12, Math.min(window.innerWidth - pw - 12, rect.left));
   let top = rect.bottom + 8;
-  if (top + 160 > window.innerHeight) top = Math.max(64, rect.top - 150);
+  if (top + ph > window.innerHeight - 12) top = Math.max(60, rect.top - ph - 8);
+  top = Math.max(12, Math.min(window.innerHeight - Math.min(ph, 120) - 12, top));
   pop.style.left = left + 'px';
   pop.style.top = top + 'px';
 }
@@ -1597,7 +1618,7 @@ export function renderRightPane() {
     document.getElementById('prevRoundsList').innerHTML = prevs
       .map(
         (pr, i) => `
-      <div style="padding:8px; background:var(--bg); border-radius:7px; margin-bottom:6px; font-size:12px;">
+      <div class="prev-round-card">
         <strong class="flex" style="gap:5px;"><span class="rd-dot ${cls(i)}"></span>第 ${pr.round} 读（${pr.date}）</strong>
         ${pr.guess ? `<div class="muted">先猜：${esc(pr.guess)}</div>` : ''}
         ${(pr.items || []).map((x) => `<div style="margin-top:3px;">• ${x.quote ? '「' + esc(x.quote.slice(0, 22)) + '」' : ''}${esc(x.text)}</div>`).join('')}
@@ -2045,9 +2066,69 @@ function playChime() {
   } catch {}
 }
 
+function makePopoverDraggable(popId, handleId) {
+  const pop = document.getElementById(popId);
+  const handle = document.getElementById(handleId);
+  if (!pop || !handle) return;
+
+  let dragging = false;
+  let startX = 0;
+  let startY = 0;
+  let origLeft = 0;
+  let origTop = 0;
+  let activePointerId = null;
+
+  handle.addEventListener('pointerdown', (e) => {
+    if (e.button !== undefined && e.button !== 0) return;
+    if (e.target.closest('button')) return;
+    const rect = pop.getBoundingClientRect();
+    dragging = true;
+    activePointerId = e.pointerId;
+    startX = e.clientX;
+    startY = e.clientY;
+    origLeft = rect.left;
+    origTop = rect.top;
+    pop.classList.add('pop-dragging');
+    try {
+      handle.setPointerCapture(e.pointerId);
+    } catch {}
+    e.preventDefault();
+  });
+
+  handle.addEventListener('pointermove', (e) => {
+    if (!dragging || e.pointerId !== activePointerId) return;
+    const dx = e.clientX - startX;
+    const dy = e.clientY - startY;
+    const maxLeft = Math.max(8, window.innerWidth - pop.offsetWidth - 8);
+    const maxTop = Math.max(8, window.innerHeight - Math.min(pop.offsetHeight, 64) - 8);
+    const nextLeft = Math.max(8, Math.min(maxLeft, origLeft + dx));
+    const nextTop = Math.max(8, Math.min(maxTop, origTop + dy));
+    pop.style.left = Math.round(nextLeft) + 'px';
+    pop.style.top = Math.round(nextTop) + 'px';
+  });
+
+  const endDrag = (e) => {
+    if (!dragging || (e.pointerId !== undefined && e.pointerId !== activePointerId)) return;
+    dragging = false;
+    activePointerId = null;
+    pop.classList.remove('pop-dragging');
+    lastPopDragTs = Date.now();
+    try {
+      if (e.pointerId !== undefined) handle.releasePointerCapture(e.pointerId);
+    } catch {}
+  };
+
+  handle.addEventListener('pointerup', endDrag);
+  handle.addEventListener('pointercancel', endDrag);
+}
+
 // ==================== DOM LISTENERS ====================
 export function initStudyListeners() {
+  makePopoverDraggable('fnPopover', 'fnPopHead');
+  makePopoverDraggable('notePopover', 'notePopHead');
+
   document.addEventListener('click', (e) => {
+    if (Date.now() - lastPopDragTs < 180) return;
     const pop = document.getElementById('fnPopover');
     if (
       pop?.classList.contains('show') &&

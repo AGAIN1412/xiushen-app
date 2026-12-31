@@ -624,9 +624,9 @@ mark.hl-yellow { background: var(--hl-yellow); border-bottom: 1.5px solid rgba(1
 }
 .inline-note {
   font-family: var(--sans);
-  font-size: 12.5px;
-  line-height: 1.55;
-  padding: 7px 10px;
+  font-size: var(--note-fs);
+  line-height: 1.62;
+  padding: 8px 11px;
   border-radius: 7px;
   background: var(--card);
   border: 1px solid var(--border);
@@ -642,9 +642,9 @@ mark.hl-yellow { background: var(--hl-yellow); border-bottom: 1.5px solid rgba(1
 .inline-note.c-yellow { border-left-color: var(--amber); }
 .inline-note.c-none { border-left-color: var(--border-2); }
 .inline-note-quote {
-  font-size: 11.5px;
+  font-size: calc(var(--note-fs) - 1px);
   color: var(--red-dark);
-  margin-bottom: 2px;
+  margin-bottom: 3px;
 }
 
 /* Margin Mode (古籍旁批 / Google Docs 边栏) */
@@ -675,15 +675,21 @@ mark.hl-yellow { background: var(--hl-yellow); border-bottom: 1.5px solid rgba(1
 }
 .margin-card {
   font-family: var(--sans);
-  font-size: 12px;
-  line-height: 1.5;
-  padding: 7px 9px;
+  font-size: var(--note-fs);
+  line-height: 1.6;
+  padding: 8px 10px;
   border-radius: 7px;
   background: var(--card);
   border: 1px solid var(--border);
   border-left: 3px solid var(--green);
   color: var(--ink-2);
   box-shadow: var(--shadow);
+}
+.margin-card-quote {
+  font-family: var(--serif);
+  font-size: calc(var(--note-fs) - 1px);
+  color: var(--red-dark);
+  margin-bottom: 4px;
 }
 .margin-card.c-red { border-left-color: var(--red); background: var(--card-red-bg); }
 .margin-card.c-blue { border-left-color: var(--blue); background: var(--card-blue-bg); }
@@ -834,7 +840,7 @@ mark.hl-yellow { background: var(--hl-yellow); border-bottom: 1.5px solid rgba(1
   border-top: 1px dashed var(--border-2);
 }
 .endnotes-item {
-  font-size: 13px;
+  font-size: var(--note-fs);
   color: var(--ink-2);
   margin-bottom: 8px;
   line-height: 1.7;
@@ -891,24 +897,75 @@ mark.hl-yellow { background: var(--hl-yellow); border-bottom: 1.5px solid rgba(1
 .sel-swatch.s-blue { background: #4F8EE0; }
 .sel-swatch.s-yellow { background: #E5AE35; }
 
-/* Popovers */
-.note-popover {
+/* Popovers (Draggable by Header) */
+.note-popover,
+.fn-popover {
   position: fixed;
-  z-index: 135;
   background: var(--card);
   border: 1px solid var(--border-2);
   border-radius: 10px;
   box-shadow: var(--shadow-lg);
-  width: min(380px, calc(100vw - 24px));
-  max-height: 360px;
-  overflow-y: auto;
-  padding: 12px 14px;
+  padding: 10px 12px 12px;
   display: none;
-  font-size: 12.5px;
-  line-height: 1.6;
+  flex-direction: column;
+  font-size: var(--note-fs);
+  line-height: 1.65;
   color: var(--ink);
+  max-height: min(400px, 68vh);
 }
-.note-popover.show { display: block; }
+.note-popover {
+  z-index: 135;
+  width: min(390px, calc(100vw - 24px));
+}
+.fn-popover {
+  z-index: 130;
+  width: min(440px, calc(100vw - 24px));
+}
+.note-popover.show,
+.fn-popover.show {
+  display: flex;
+}
+.pop-drag-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 6px;
+  margin-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+  flex-shrink: 0;
+}
+.pop-drag-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pop-grip {
+  opacity: 0.45;
+  font-size: 12px;
+  letter-spacing: -1px;
+  flex-shrink: 0;
+}
+.pop-dragging {
+  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.28);
+  opacity: 0.96;
+}
+.pop-dragging .pop-drag-head {
+  cursor: grabbing;
+}
+.pop-body-scroll {
+  overflow-y: auto;
+  flex: 1;
+  min-height: 0;
+}
 .note-pop-item {
   padding: 8px 10px;
   border-radius: 7px;
@@ -920,23 +977,6 @@ mark.hl-yellow { background: var(--hl-yellow); border-bottom: 1.5px solid rgba(1
 .note-pop-item.c-blue { border-left-color: var(--blue); }
 .note-pop-item.c-yellow { border-left-color: var(--amber); }
 .note-pop-item:last-child { margin-bottom: 0; }
-
-.fn-popover {
-  position: fixed;
-  z-index: 130;
-  background: var(--card);
-  border: 1px solid var(--border-2);
-  border-radius: 10px;
-  box-shadow: var(--shadow-lg);
-  max-width: 440px;
-  min-width: 240px;
-  padding: 12px 14px;
-  display: none;
-  font-size: 13px;
-  line-height: 1.65;
-  color: var(--ink);
-}
-.fn-popover.show { display: block; }
 
 /* Right Pane: 4-Step Study Workbench */
 .pane-right {
@@ -1048,24 +1088,24 @@ mark.hl-yellow { background: var(--hl-yellow); border-bottom: 1.5px solid rgba(1
 .r-pill-del .ic { width: 11px; height: 11px; }
 
 .an-item {
-  padding: 9px 10px;
+  padding: 9px 11px;
   border-radius: 8px;
   background: var(--bg);
   border-left: 3px solid var(--green);
-  margin-bottom: 7px;
-  font-size: 12.5px;
+  margin-bottom: 8px;
+  font-size: var(--note-fs);
 }
 .an-item.c-red { border-left-color: var(--red); }
 .an-item.c-blue { border-left-color: var(--blue); }
 .an-item.c-yellow { border-left-color: var(--amber); }
 .an-quote {
   font-family: var(--serif);
-  font-size: 12px;
+  font-size: calc(var(--note-fs) - 0.5px);
   color: var(--ink-2);
   background: var(--quote-chip-bg);
-  padding: 4px 7px;
+  padding: 5px 8px;
   border-radius: 5px;
-  margin-bottom: 5px;
+  margin-bottom: 6px;
   cursor: pointer;
   border: 1px solid var(--border);
 }
@@ -1073,7 +1113,16 @@ mark.hl-yellow { background: var(--hl-yellow); border-bottom: 1.5px solid rgba(1
 .an-text {
   white-space: pre-wrap;
   color: var(--ink);
-  line-height: 1.55;
+  font-size: var(--note-fs);
+  line-height: 1.65;
+}
+.prev-round-card {
+  padding: 8px 10px;
+  background: var(--bg);
+  border-radius: 7px;
+  margin-bottom: 6px;
+  font-size: var(--note-fs);
+  line-height: 1.58;
 }
 
 .pending-quote-bar {

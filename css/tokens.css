@@ -57,6 +57,7 @@
   --shadow: 0 2px 10px rgba(34, 30, 27, 0.045);
   --shadow-lg: 0 18px 44px rgba(24, 20, 17, 0.22);
   --reader-fs: 17px;
+  --note-fs: 14px;
 }
 
 [data-theme="sage"] {

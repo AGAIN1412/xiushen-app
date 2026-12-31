@@ -153,6 +153,7 @@ export function buildCloudPayload(s) {
   if (clone.settings) clone.settings.key = '';
   delete clone.sidebarCollapsed;
   delete clone.fontSize;
+  delete clone.noteFontSize;
   delete clone.theme;
   delete clone.readPositions;
   return clone;
@@ -559,6 +560,7 @@ export function mergeStates(localS, remoteS) {
 
   // Keep local-only UI preferences & AI API key untouched
   out.fontSize = localS.fontSize || 17;
+  out.noteFontSize = localS.noteFontSize || 14;
   out.theme = localS.theme || 'paper';
   out.noteDisplayMode = localS.noteDisplayMode || 'margin';
   out.sidebarCollapsed = !!localS.sidebarCollapsed;

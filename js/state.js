@@ -210,6 +210,7 @@ export function defaultState() {
     catalogMode: 'all', // 'all' (按书籍) | 'custom' (我的书单)
     volFilter: '全部',
     fontSize: 17,
+    noteFontSize: 14,
     theme: 'paper', // 'paper' | 'sage' | 'dark'
     noteDisplayMode: 'margin', // 'bubble' | 'margin' | 'below'
     v3MarginDefaultApplied: true,
@@ -256,6 +257,7 @@ function loadInitialState() {
       if (!merged.readProgress || typeof merged.readProgress !== 'object') merged.readProgress = {};
       if (!merged.bookLastArt || typeof merged.bookLastArt !== 'object') merged.bookLastArt = {};
       if (!merged.theme) merged.theme = 'paper';
+      if (!merged.noteFontSize) merged.noteFontSize = 14;
       if (!merged.activeBookId) merged.activeBookId = 'maoxuan';
       if (!merged.hubBookFilter) merged.hubBookFilter = 'all';
       if (!p.v3MarginDefaultApplied) {
