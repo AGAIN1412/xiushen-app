@@ -47,7 +47,7 @@ let lastIsMobileViewport = window.innerWidth <= 820;
 let lastPopDragTs = 0;
 let activePopFilterItemId = null;
 let activePopOriginItemId = null;
-let noteFeedFilter = 'all'; // 'all' | 'thought' | 'red' | 'blue' | 'yellow' | 'none'
+let noteFeedFilter = 'all'; // 'all' | 'red' | 'blue' | 'yellow' | 'none'
 
 function formatNoteTime() {
   const now = new Date();
@@ -2214,7 +2214,6 @@ export function renderRightPane() {
   } else {
     const counts = {
       all: allRoundItems.length,
-      thought: allRoundItems.filter((x) => x.color && x.color !== 'none').length,
       red: allRoundItems.filter((x) => x.color === 'red').length,
       blue: allRoundItems.filter((x) => x.color === 'blue').length,
       yellow: allRoundItems.filter((x) => x.color === 'yellow').length,
@@ -2222,7 +2221,6 @@ export function renderRightPane() {
     };
     const pills = [
       ['all', `全部 ${counts.all}`],
-      ...(counts.none > 0 ? [['thought', `仅思考 ${counts.thought}`]] : []),
       ...(counts.red > 0 ? [['red', `要害 ${counts.red}`]] : []),
       ...(counts.blue > 0 ? [['blue', `质疑 ${counts.blue}`]] : []),
       ...(counts.yellow > 0 ? [['yellow', `切己 ${counts.yellow}`]] : []),
@@ -2232,7 +2230,6 @@ export function renderRightPane() {
 
     const visibleItems = allRoundItems.filter((it) => {
       if (noteFeedFilter === 'all') return true;
-      if (noteFeedFilter === 'thought') return it.color && it.color !== 'none';
       if (noteFeedFilter === 'none') return !it.color || it.color === 'none';
       return it.color === noteFeedFilter;
     });

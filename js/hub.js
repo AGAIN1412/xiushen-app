@@ -508,7 +508,6 @@ export function renderHubNotesWall() {
 
   const counts = {
     all: allNotes.length,
-    thought: allNotes.filter((x) => x.color !== 'none').length,
     red: allNotes.filter((x) => x.color === 'red').length,
     blue: allNotes.filter((x) => x.color === 'blue').length,
     yellow: allNotes.filter((x) => x.color === 'yellow').length,
@@ -516,7 +515,6 @@ export function renderHubNotesWall() {
   };
   const pills = [
     ['all', `全部 ${counts.all}`],
-    ...(counts.none > 0 ? [['thought', `仅思考 ${counts.thought}`]] : []),
     ['red', `要害 ${counts.red}`],
     ['blue', `质疑 ${counts.blue}`],
     ['yellow', `切己 ${counts.yellow}`],
@@ -532,8 +530,7 @@ export function renderHubNotesWall() {
 
   const q = (document.getElementById('hubNotesSearch')?.value || '').trim().toLowerCase();
   const filtered = allNotes.filter((it) => {
-    if (hubNotesColorFilter === 'thought' && it.color === 'none') return false;
-    else if (hubNotesColorFilter !== 'all' && hubNotesColorFilter !== 'thought' && it.color !== hubNotesColorFilter) {
+    if (hubNotesColorFilter !== 'all' && it.color !== hubNotesColorFilter) {
       return false;
     }
     if (!q) return true;
