@@ -46,10 +46,10 @@ export function formatRikeDiaryText(dStr) {
     '七、反省：',
     `  (1) 状态：${d.status}`,
     ...(fixedLine ? [`  (固) 自省：${fixedLine}`] : []),
-    `  (2) 收获：${d.gain || '—'}`,
-    `  (3) 不足：${d.flaw || '—'}`,
-    `  (4) 感恩：${d.thanks || '—'}`,
-    `  (5) 明日计划：${d.tomorrow || '—'}`
+    `  (2) 收获：${d.gain ? d.gain.replace(/\n/g, '\n    ') : '—'}`,
+    `  (3) 不足：${d.flaw ? d.flaw.replace(/\n/g, '\n    ') : '—'}`,
+    `  (4) 感恩：${d.thanks ? d.thanks.replace(/\n/g, '\n    ') : '—'}`,
+    `  (5) 明日计划：${d.tomorrow ? d.tomorrow.replace(/\n/g, '\n    ') : '—'}`
   ].join('\n');
 }
 

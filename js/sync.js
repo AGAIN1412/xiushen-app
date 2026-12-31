@@ -275,6 +275,18 @@ function mergeRikeDay(ld, rd, localTs, remoteTs, delSet) {
   out.fitItems = mergeRikeCheckList(ld.fitItems, rd.fitItems, delSet, ldt, rdt);
   out.readItems = mergeRikeCheckList(ld.readItems, rd.readItems, delSet, ldt, rdt);
   out.tasks = mergeRikeCheckList(ld.tasks, rd.tasks, delSet, ldt, rdt);
+  [
+    ['gain', 'gainItems'],
+    ['flaw', 'flawItems'],
+    ['thanks', 'thanksItems'],
+    ['tomorrow', 'tomorrowItems']
+  ].forEach(([strKey, arrKey]) => {
+    const mergedArr = mergeRikeCheckList(ld[arrKey], rd[arrKey], delSet, ldt, rdt);
+    out[arrKey] = mergedArr;
+    if (mergedArr.length) {
+      out[strKey] = mergedArr.map((x) => (x.text || '').trim()).filter(Boolean).join('\n');
+    }
+  });
 
   // Per-rule merge for fixedChecked self-reflection pills
   const lFx = ld.fixedChecked && typeof ld.fixedChecked === 'object' ? ld.fixedChecked : {};
@@ -330,6 +342,17 @@ function cleanSingleRikeDay(rawDay, delSet) {
   cp.fitItems = (cp.fitItems || []).filter((it) => it && !delSet.has(it.id));
   cp.readItems = (cp.readItems || []).filter((it) => it && !delSet.has(it.id));
   cp.tasks = (cp.tasks || []).filter((it) => it && !delSet.has(it.id));
+  [
+    ['gain', 'gainItems'],
+    ['flaw', 'flawItems'],
+    ['thanks', 'thanksItems'],
+    ['tomorrow', 'tomorrowItems']
+  ].forEach(([strKey, arrKey]) => {
+    cp[arrKey] = (cp[arrKey] || []).filter((it) => it && !delSet.has(it.id));
+    if (cp[arrKey].length) {
+      cp[strKey] = cp[arrKey].map((x) => (x.text || '').trim()).filter(Boolean).join('\n');
+    }
+  });
   return cp;
 }
 

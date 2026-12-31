@@ -63,43 +63,6 @@
   border-color: rgba(39, 92, 78, 0.28);
 }
 
-/* Minimal-mode (极忙保底版) switch & banner */
-.minimal-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 4px 9px;
-  border-radius: 999px;
-  border: 1px solid var(--border-2);
-  background: var(--bg);
-  color: var(--ink-2);
-  font-size: 11.5px;
-  font-weight: 600;
-  cursor: pointer;
-  font-family: inherit;
-  transition: all 0.15s;
-}
-.minimal-toggle:hover { border-color: var(--blue); color: var(--blue); }
-.minimal-toggle.active {
-  background: var(--blue-bg);
-  border-color: var(--blue);
-  color: var(--blue);
-}
-.minimal-banner {
-  display: none;
-  padding: 9px 12px;
-  border-radius: 8px;
-  background: var(--minimal-bg);
-  border: 1px solid rgba(42, 82, 130, 0.28);
-  color: var(--blue);
-  font-size: 12.5px;
-  margin-bottom: 12px;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-.minimal-banner.show { display: flex; }
-
 /* Premise & 7 Steps */
 .premise-bar {
   background: var(--amber-bg);
@@ -438,6 +401,56 @@
   border-color: rgba(39, 92, 78, 0.42);
   color: var(--green);
 }
+.fixed-rule-add {
+  border-style: dashed;
+  color: var(--ink-3);
+  padding: 3px 8px;
+}
+.fixed-rule-add:hover {
+  border-color: var(--red);
+  color: var(--red-dark);
+}
+.reflect-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-bottom: 6px;
+}
+.reflect-add-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 5px;
+}
+.reflect-add-row textarea {
+  flex: 1;
+  min-width: 0;
+}
+.reflect-add-row button {
+  flex-shrink: 0;
+}
+.reflect-item {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: 7px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--green);
+}
+.reflect-item.rf-flaw { border-left-color: var(--red); }
+.reflect-item.rf-thanks { border-left-color: var(--amber); }
+.reflect-item.rf-tomorrow { border-left-color: var(--blue); }
+.reflect-item-text {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.58;
+  color: var(--ink);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
 
 /* Color-Dot Daily Status Pills */
 .status-dot-grid {
@@ -522,9 +535,6 @@
 }
 .rike-day-prog-fill.full {
   background: linear-gradient(90deg, var(--green), var(--green-mid));
-}
-.rike-day-prog-fill.minimal {
-  background: var(--blue);
 }
 
 /* Calendar Hover / Selected Day Summary Strip (Daylio feel) */

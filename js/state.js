@@ -162,6 +162,10 @@ export function blankRikeDay() {
     fitItems: [],
     readItems: [],
     tasks: [],
+    gainItems: [],
+    flawItems: [],
+    thanksItems: [],
+    tomorrowItems: [],
     fixedChecked: {},
     fieldTs: {},
     c1: false,
@@ -501,6 +505,10 @@ export function getRikeDay(dStr) {
   if (!Array.isArray(merged.fitItems)) merged.fitItems = [];
   if (!Array.isArray(merged.readItems)) merged.readItems = [];
   if (!Array.isArray(merged.tasks)) merged.tasks = [];
+  if (!Array.isArray(merged.gainItems)) merged.gainItems = [];
+  if (!Array.isArray(merged.flawItems)) merged.flawItems = [];
+  if (!Array.isArray(merged.thanksItems)) merged.thanksItems = [];
+  if (!Array.isArray(merged.tomorrowItems)) merged.tomorrowItems = [];
   if (!merged.fixedChecked || typeof merged.fixedChecked !== 'object') merged.fixedChecked = {};
   if (!merged.fieldTs || typeof merged.fieldTs !== 'object') merged.fieldTs = {};
   return merged;

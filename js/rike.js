@@ -1,6 +1,7 @@
 import { STRICT_ROLE, DEFAULT_PLEDGE, RIKE_ITEM_LABELS } from './constants.js';
 import { icon } from './icons.js';
 import { todayStr, offsetStr, esc, copyText, openModal, closeModal, toast } from './utils.js';
+import { showPrompt } from './dialog.js';
 import {
   getState,
   saveState,
@@ -93,8 +94,6 @@ export function renderRikeView() {
   }
 
   document.getElementById('rkStageBadge').textContent = `已实修 ${validDays} 天 · ${stageTxt}`;
-  document.getElementById('rkModeBadge').textContent =
-    cfg.mode === 'biexing' ? '别行版 · 计数持诵' : '通行版 · 重生誓言';
   document.getElementById('rkBeliefText').textContent = `核心信念：${cfg.belief}`;
   document.getElementById('rkStageFill').style.width = Math.max(3, stagePct) + '%';
   document.getElementById('rkStageProgressTxt').textContent =
@@ -116,15 +115,11 @@ export function renderRikeView() {
     const el = document.getElementById('rkStd' + i);
     if (el) el.textContent = (i === 7 ? '' : '标准：') + (cfg['s' + i] || '');
   }
-  const minStdEl = document.getElementById('rkMinimalStdTxt');
-  if (minStdEl) minStdEl.textContent = cfg.minimalStd || '';
   renderFixedRulePills(cfg, d);
   document.getElementById('pledgeBodyText').textContent = cfg.pledge;
 
   const isBie = cfg.mode === 'biexing';
-  document.getElementById('rkTitle4').textContent = isBie
-    ? '四、持诵【静心持诵】'
-    : '四、持诵【宣读重生誓言】';
+  document.getElementById('rkTitle4').textContent = '四、持诵【净心】';
   document.getElementById('btnTogglePledge').style.display = isBie ? 'none' : 'inline-flex';
   document.getElementById('chantCounterWrap').style.display = isBie ? 'flex' : 'none';
   if (isBie) document.getElementById('pledgeReaderWrap').style.display = 'none';
@@ -135,11 +130,6 @@ export function renderRikeView() {
   document.getElementById('rkPremiseChk').checked = !!d.premise;
   document.getElementById('rkPremiseNote').value = d.premiseNote || '';
   document.getElementById('rkPremiseBar').classList.toggle('checked', !!d.premise);
-
-  const minBtn = document.getElementById('rkMinimalBtn');
-  const minBanner = document.getElementById('rkMinimalBanner');
-  if (minBtn) minBtn.classList.toggle('active', !!d.minimalMode);
-  if (minBanner) minBanner.classList.toggle('show', !!d.minimalMode);
 
   for (let i = 1; i <= 7; i++) {
     const chk = !!d['c' + i];
@@ -154,10 +144,13 @@ export function renderRikeView() {
   document.getElementById('rkChantNum').value = d.chantNum || '';
 
   syncStatusPills(d.status || '清净稳固 · 落实到位');
-  document.getElementById('rkGain').value = d.gain || '';
-  document.getElementById('rkFlaw').value = d.flaw || '';
-  document.getElementById('rkThanks').value = d.thanks || '';
-  document.getElementById('rkTomorrow').value = d.tomorrow || '';
+  REFLECT_KEYS.forEach((k) => {
+    const meta = REFLECT_META[k];
+    const el = document.getElementById(meta.inputId);
+    if (el) el.value = getReflectDraft(d, k);
+    renderReflectFieldList(k, d);
+  });
+  autoGrowRikeTextareas();
 
   const score = rikeDayCount(d);
   const badge = document.getElementById('rkTodayScoreBadge');
@@ -220,7 +213,7 @@ function renderYesterdayPlanBanner(dayObj) {
   }
   const parts = prevPlan
     .split(/[；;\n]+/)
-    .map((s) => s.trim())
+    .map((s) => s.replace(/^\s*\d+[.、)）]\s*/, '').trim())
     .filter(Boolean);
   const existingTexts = new Set((d.tasks || []).map((t) => t.text.trim()));
   const allAdopted = parts.length > 0 && parts.every((p) => existingTexts.has(p));
@@ -240,7 +233,7 @@ export function adoptYesterdayPlan() {
   const existing = new Set((d.tasks || []).map((t) => t.text.trim()));
   const parts = prevPlan
     .split(/[；;\n]+/)
-    .map((s) => s.trim())
+    .map((s) => s.replace(/^\s*\d+[.、)）]\s*/, '').trim())
     .filter(Boolean);
   const now = Date.now();
   let added = 0;
@@ -373,21 +366,273 @@ function parseFixedRules(raw) {
     .filter(Boolean);
 }
 
+const REFLECT_KEYS = ['gain', 'flaw', 'thanks', 'tomorrow'];
+const REFLECT_META = {
+  gain: { itemsField: 'gainItems', draftField: 'gainDraft', inputId: 'rkGain', listId: 'rkGainList', label: '收获与进步', cls: 'rf-gain', color: 'var(--green)' },
+  flaw: { itemsField: 'flawItems', draftField: 'flawDraft', inputId: 'rkFlaw', listId: 'rkFlawList', label: '不足与待改', cls: 'rf-flaw', color: 'var(--red)' },
+  thanks: { itemsField: 'thanksItems', draftField: 'thanksDraft', inputId: 'rkThanks', listId: 'rkThanksList', label: '感恩的人或事', cls: 'rf-thanks', color: 'var(--amber)' },
+  tomorrow: { itemsField: 'tomorrowItems', draftField: 'tomorrowDraft', inputId: 'rkTomorrow', listId: 'rkTomorrowList', label: '明日计划', cls: 'rf-tomorrow', color: 'var(--blue)' }
+};
+
+function getReflectDraft(dayObj, key) {
+  const meta = REFLECT_META[key];
+  if (typeof dayObj[meta.draftField] === 'string') return dayObj[meta.draftField];
+  // Legacy day with plain string & no structured items yet: keep draft empty since legacy text renders in the list cleanly
+  return '';
+}
+
+function getReflectItemsView(dayObj, key) {
+  const meta = REFLECT_META[key];
+  const stored = dayObj[meta.itemsField];
+  if (Array.isArray(stored) && stored.length) return stored;
+  // Backward compatibility: if legacy plain string exists (and draft isn't the exact same string), display lines as items
+  const raw = (dayObj[key] || '').trim();
+  const draft = typeof dayObj[meta.draftField] === 'string' ? dayObj[meta.draftField].trim() : '';
+  if (!raw || raw === draft) return [];
+  return raw
+    .split(/\n+/)
+    .map((s) => s.replace(/^\s*\d+[.、)）]\s*/, '').trim())
+    .filter(Boolean)
+    .map((text, idx) => ({
+      id: `${key}_legacy_${idx}`,
+      text,
+      updatedAt: Number(dayObj.updatedAt || 0)
+    }));
+}
+
+function ensureMutableReflectItems(dayObj, key) {
+  const meta = REFLECT_META[key];
+  if (!Array.isArray(dayObj[meta.itemsField]) || (!dayObj[meta.itemsField].length && getReflectItemsView(dayObj, key).length)) {
+    dayObj[meta.itemsField] = getReflectItemsView(dayObj, key);
+  }
+  return dayObj[meta.itemsField];
+}
+
+function syncReflectText(dayObj, key) {
+  const meta = REFLECT_META[key];
+  const items = Array.isArray(dayObj[meta.itemsField]) ? dayObj[meta.itemsField] : [];
+  const draft = typeof dayObj[meta.draftField] === 'string' ? dayObj[meta.draftField].trim() : '';
+  const all = items.map((x) => (x.text || '').trim()).filter(Boolean);
+  if (draft) all.push(draft);
+  dayObj[key] = all.join('\n');
+}
+
+function autoGrowRikeBox(el, minH = 58, maxH = 240) {
+  if (!el) return;
+  if (!el.value.trim()) {
+    el.style.height = minH + 'px';
+    return;
+  }
+  el.style.height = 'auto';
+  el.style.height = Math.min(maxH, Math.max(minH, el.scrollHeight + 2)) + 'px';
+}
+
+function autoGrowRikeTextareas() {
+  REFLECT_KEYS.forEach((k) => {
+    autoGrowRikeBox(document.getElementById(REFLECT_META[k].inputId), 58, 240);
+  });
+}
+
+export function onReflectFieldInput(key) {
+  const meta = REFLECT_META[key];
+  if (!meta) return;
+  const el = document.getElementById(meta.inputId);
+  autoGrowRikeBox(el, 58, 240);
+  const d = getRikeDay(rikeSelectedDate);
+  const now = Date.now();
+  d[meta.draftField] = el ? el.value : '';
+  syncReflectText(d, key);
+  d.fieldTs[key] = now;
+  d.updatedAt = now;
+  getState().rike.days[rikeSelectedDate] = d;
+  if (d[key].trim()) markDateActive(rikeSelectedDate);
+  saveState();
+  flashAutoSaved();
+  previewCalDay(rikeSelectedDate);
+}
+
+function renderReflectFieldList(key, dayObj) {
+  const meta = REFLECT_META[key];
+  const listEl = document.getElementById(meta.listId);
+  if (!listEl) return;
+  const d = dayObj || getRikeDay(rikeSelectedDate);
+  const items = getReflectItemsView(d, key);
+  if (!items.length) {
+    listEl.style.display = 'none';
+    listEl.innerHTML = '';
+    return;
+  }
+  listEl.style.display = 'flex';
+  listEl.innerHTML = items
+    .map(
+      (it, i) => `
+      <div class="reflect-item ${meta.cls}">
+        <div class="reflect-item-text"><strong style="color:${meta.color}; margin-right:5px;">${i + 1}.</strong>${esc(it.text)}</div>
+        <span class="flex" style="gap:2px; flex-shrink:0;">
+          <button type="button" class="btn btn-xs btn-ghost" onclick="editReflectFieldItem('${key}', '${it.id}')">改</button>
+          <button type="button" class="btn btn-xs btn-ghost" onclick="deleteReflectFieldItem('${key}', '${it.id}')">删</button>
+        </span>
+      </div>
+    `
+    )
+    .join('');
+}
+
+export function addReflectFieldItem(key, overrideText) {
+  const meta = REFLECT_META[key];
+  if (!meta) return;
+  const inp = document.getElementById(meta.inputId);
+  const text = (typeof overrideText === 'string' ? overrideText : inp?.value || '').trim();
+  if (!text) {
+    toast(`请输入「${meta.label}」内容`);
+    inp?.focus();
+    return;
+  }
+  const d = getRikeDay(rikeSelectedDate);
+  const items = ensureMutableReflectItems(d, key);
+  const now = Date.now();
+  items.push({
+    id: `${key}_${now}_${Math.random().toString(36).slice(2, 6)}`,
+    text,
+    updatedAt: now
+  });
+  if (typeof overrideText !== 'string') {
+    d[meta.draftField] = '';
+    if (inp) {
+      inp.value = '';
+      autoGrowRikeBox(inp, 58, 240);
+    }
+  }
+  syncReflectText(d, key);
+  d.fieldTs[key] = now;
+  d.updatedAt = now;
+  getState().rike.days[rikeSelectedDate] = d;
+  markDateActive(rikeSelectedDate);
+  saveState();
+  flashAutoSaved();
+  renderReflectFieldList(key, d);
+  previewCalDay(rikeSelectedDate);
+}
+
+export async function editReflectFieldItem(key, itemId) {
+  const meta = REFLECT_META[key];
+  if (!meta) return;
+  const targetDate = rikeSelectedDate;
+  const d = getRikeDay(targetDate);
+  const items = ensureMutableReflectItems(d, key);
+  const target = items.find((x) => x.id === itemId);
+  if (!target) return;
+  const nv = await showPrompt({
+    title: `修改「${meta.label}」`,
+    label: '条目内容',
+    value: target.text || '',
+    placeholder: '写下你的复盘或计划…（Ctrl+Enter 保存）',
+    multiline: true,
+    confirmText: '保存修改'
+  });
+  if (nv === null) return;
+  const clean = nv.trim();
+  if (!clean) {
+    toast('内容不能为空');
+    return;
+  }
+  const now = Date.now();
+  target.text = clean;
+  target.updatedAt = now;
+  syncReflectText(d, key);
+  d.fieldTs[key] = now;
+  d.updatedAt = now;
+  getState().rike.days[targetDate] = d;
+  saveState();
+  flashAutoSaved();
+  if (rikeSelectedDate === targetDate) {
+    renderReflectFieldList(key, d);
+    previewCalDay(targetDate);
+  }
+  toast('已更新');
+}
+
+export function deleteReflectFieldItem(key, itemId) {
+  const meta = REFLECT_META[key];
+  if (!meta) return;
+  const targetDate = rikeSelectedDate;
+  const d = getRikeDay(targetDate);
+  const items = ensureMutableReflectItems(d, key);
+  const pos = items.findIndex((x) => x.id === itemId);
+  if (pos === -1) return;
+  const removed = JSON.parse(JSON.stringify(items[pos]));
+  items.splice(pos, 1);
+  markDeletedId(itemId);
+  const now = Date.now();
+  syncReflectText(d, key);
+  d.fieldTs[key] = now;
+  d.updatedAt = now;
+  getState().rike.days[targetDate] = d;
+  saveState();
+  flashAutoSaved();
+  renderReflectFieldList(key, d);
+  previewCalDay(targetDate);
+  toast(`已删除「${meta.label}」条目`, {
+    actionLabel: '撤销',
+    onAction: () => {
+      unmarkDeletedId(removed.id);
+      const td = getRikeDay(targetDate);
+      const curItems = ensureMutableReflectItems(td, key);
+      if (!curItems.some((x) => x.id === removed.id)) {
+        removed.updatedAt = Date.now();
+        curItems.splice(Math.min(pos, curItems.length), 0, removed);
+        syncReflectText(td, key);
+        td.fieldTs[key] = Date.now();
+        td.updatedAt = Date.now();
+        getState().rike.days[targetDate] = td;
+        saveState();
+        if (rikeSelectedDate === targetDate) {
+          renderReflectFieldList(key, td);
+          previewCalDay(targetDate);
+        }
+        toast('已恢复该条目');
+      }
+    }
+  });
+}
+
 function renderFixedRulePills(cfg, dayObj) {
   const wrap = document.getElementById('rkFixedRulesPills');
   if (!wrap) return;
   const rules = parseFixedRules(cfg.fixedRules);
-  if (!rules.length) {
-    wrap.innerHTML = '<span class="muted">可在「日课标准与目标」中添加固定自省项</span>';
+  const map = dayObj.fixedChecked || {};
+  wrap.innerHTML =
+    rules
+      .map((rule, idx) => {
+        const ok = !!map[rule];
+        return `<button type="button" class="fixed-rule-pill ${ok ? 'checked' : ''}" onclick="toggleFixedRule(${idx})">${ok ? '✓' : '○'} ${esc(rule)}</button>`;
+      })
+      .join('') +
+    `<button type="button" class="fixed-rule-pill fixed-rule-add" title="添加一条每日固定自省项" onclick="quickAddFixedRule()">+ 加项</button>`;
+}
+
+export async function quickAddFixedRule() {
+  const nv = await showPrompt({
+    title: '新增每日固定自省项',
+    label: '添加后会出现在每天的固定自省胶囊中（可在「日课标准与目标」统一管理）',
+    value: '',
+    placeholder: '如：不晚刷手机 / 说话和气 / 饭后散步',
+    confirmText: '添加'
+  });
+  const clean = (nv || '').trim().replace(/[；;\n]+/g, ' ');
+  if (!clean) return;
+  const cfg = getState().rike.config;
+  const existing = parseFixedRules(cfg.fixedRules);
+  if (existing.includes(clean)) {
+    toast('该固定自省项已存在');
     return;
   }
-  const map = dayObj.fixedChecked || {};
-  wrap.innerHTML = rules
-    .map((rule, idx) => {
-      const ok = !!map[rule];
-      return `<button type="button" class="fixed-rule-pill ${ok ? 'checked' : ''}" onclick="toggleFixedRule(${idx})">${ok ? '✓' : '○'} ${esc(rule)}</button>`;
-    })
-    .join('');
+  existing.push(clean);
+  cfg.fixedRules = existing.join('；');
+  cfg.updatedAt = Date.now();
+  saveState();
+  renderFixedRulePills(cfg, getRikeDay(rikeSelectedDate));
+  toast(`已添加固定自省项「${clean}」`);
 }
 
 export function toggleFixedRule(idx) {
@@ -555,32 +800,12 @@ export function rolloverUnfinishedTasks() {
   toast(`已将 ${added} 条未完成主线任务顺延至 ${nextDate}`);
 }
 
-export function toggleMinimalMode() {
-  const d = getRikeDay(rikeSelectedDate);
-  const now = Date.now();
-  d.minimalMode = !d.minimalMode;
-  d.fieldTs.minimalMode = now;
-  d.updatedAt = now;
-  getState().rike.days[rikeSelectedDate] = d;
-  if (d.minimalMode) markDateActive(rikeSelectedDate);
-  saveState();
-  flashAutoSaved();
-  renderRikeView();
-  requestRenderTopStats();
-  toast(
-    d.minimalMode
-      ? '已开启极忙保底版：今日降量守底线，绝不断链'
-      : '已切回标准日课模式'
-  );
-}
-
-function updateRikeDayProgress(score, isMinimal) {
+function updateRikeDayProgress(score) {
   const fill = document.getElementById('rkDayProgFill');
   if (!fill) return;
   const pct = Math.max(0, Math.min(100, Math.round((score / 7) * 100)));
   fill.style.width = `${pct}%`;
   fill.classList.toggle('full', score >= 7);
-  fill.classList.toggle('minimal', !!isMinimal && score < 7);
 }
 
 // ==================== DAY CRUD & PLEDGE / SYNC ====================
@@ -610,6 +835,14 @@ export function saveRikeDay(showMsg) {
     fitItems: prev.fitItems || [],
     readItems: prev.readItems || [],
     tasks: prev.tasks || [],
+    gainItems: prev.gainItems || [],
+    flawItems: prev.flawItems || [],
+    thanksItems: prev.thanksItems || [],
+    tomorrowItems: prev.tomorrowItems || [],
+    gainDraft: document.getElementById('rkGain').value,
+    flawDraft: document.getElementById('rkFlaw').value,
+    thanksDraft: document.getElementById('rkThanks').value,
+    tomorrowDraft: document.getElementById('rkTomorrow').value,
     fixedChecked: prev.fixedChecked || {},
     c1: document.getElementById('rkC1').checked,
     sleepTime: document.getElementById('rkSleepTime').value,
@@ -628,13 +861,21 @@ export function saveRikeDay(showMsg) {
     n6: document.getElementById('rkN6').value.trim(),
     c7: document.getElementById('rkC7').checked,
     status: document.getElementById('rkStatusSel').value,
-    gain: document.getElementById('rkGain').value.trim(),
-    flaw: document.getElementById('rkFlaw').value.trim(),
-    thanks: document.getElementById('rkThanks').value.trim(),
-    tomorrow: document.getElementById('rkTomorrow').value.trim(),
+    gain: prev.gain || '',
+    flaw: prev.flaw || '',
+    thanks: prev.thanks || '',
+    tomorrow: prev.tomorrow || '',
     fieldTs: nextFieldTs,
     updatedAt: now
   };
+  REFLECT_KEYS.forEach((k) => {
+    const meta = REFLECT_META[k];
+    if (obj[meta.itemsField].length || obj[meta.draftField].trim()) {
+      syncReflectText(obj, k);
+    } else if (typeof prev[meta.draftField] === 'string') {
+      obj[k] = '';
+    }
+  });
   [
     'premise', 'premiseNote', 'c1', 'sleepTime', 'wakeTime', 'n1',
     'c2', 'n2', 'c3', 'n3', 'c4', 'chantNum', 'n4', 'c5', 'n5',
@@ -645,6 +886,7 @@ export function saveRikeDay(showMsg) {
 
   state.rike.days[rikeSelectedDate] = obj;
   if (rikeDayCount(obj) > 0 || obj.premise || obj.minimalMode) markDateActive(rikeSelectedDate);
+  autoGrowRikeTextareas();
 
   document.getElementById('rkPremiseBar').classList.toggle('checked', obj.premise);
   for (let i = 1; i <= 7; i++) {
@@ -923,8 +1165,6 @@ export function openRikeStdModal() {
     const el = document.getElementById('rs' + i);
     if (el) el.value = c['s' + i] || '';
   }
-  const minEl = document.getElementById('rsMinimalStd');
-  if (minEl) minEl.value = c.minimalStd || '';
   document.getElementById('rsFixed').value = c.fixedRules;
   document.getElementById('rsGoalShort').value = c.goalShort;
   document.getElementById('rsGoalMid').value = c.goalMid;
@@ -942,8 +1182,6 @@ export function saveRikeStd() {
     const el = document.getElementById('rs' + i);
     if (el) c['s' + i] = el.value.trim();
   }
-  const minEl = document.getElementById('rsMinimalStd');
-  if (minEl) c.minimalStd = minEl.value.trim();
   c.fixedRules = document.getElementById('rsFixed').value.trim();
   c.goalShort = document.getElementById('rsGoalShort').value.trim();
   c.goalMid = document.getElementById('rsGoalMid').value.trim();
@@ -977,9 +1215,7 @@ ${diary}
     prompt,
     pasteLabel: '把 AI 给出的明天改进小动作贴回来，追加进「明日计划」：',
     onApply: (txt) => {
-      const el = document.getElementById('rkTomorrow');
-      el.value = (el.value ? el.value + '；' : '') + txt.trim();
-      saveRikeDay(false);
+      addReflectFieldItem('tomorrow', txt.trim());
       toast('已追加至明日计划');
     }
   });
@@ -995,6 +1231,14 @@ export function initRikeListeners() {
       if (e.key === 'Enter') {
         e.preventDefault();
         addRikeCheckItem(kind);
+      }
+    });
+  });
+  REFLECT_KEYS.forEach((key) => {
+    document.getElementById(REFLECT_META[key].inputId)?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+        e.preventDefault();
+        addReflectFieldItem(key);
       }
     });
   });
