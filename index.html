@@ -17,12 +17,12 @@
 
   <title>修身 · 时时知非</title>
 
-  <link rel="stylesheet" href="./css/tokens.css?v=35" />
-  <link rel="stylesheet" href="./css/layout.css?v=35" />
-  <link rel="stylesheet" href="./css/study.css?v=35" />
-  <link rel="stylesheet" href="./css/hub.css?v=35" />
-  <link rel="stylesheet" href="./css/rike.css?v=35" />
-  <link rel="stylesheet" href="./css/responsive.css?v=35" />
+  <link rel="stylesheet" href="./css/tokens.css?v=37" />
+  <link rel="stylesheet" href="./css/layout.css?v=37" />
+  <link rel="stylesheet" href="./css/study.css?v=37" />
+  <link rel="stylesheet" href="./css/hub.css?v=37" />
+  <link rel="stylesheet" href="./css/rike.css?v=37" />
+  <link rel="stylesheet" href="./css/responsive.css?v=37" />
 </head>
 <body>
 
@@ -245,9 +245,13 @@
         </div>
 
         <!-- Step 1: 梁启超鸟瞰法 + 毛主席问题导向 -->
-        <div class="step-card">
+        <div class="step-card" id="stepCard1" data-step="s1">
           <div class="step-head">
-            <div class="step-title"><span class="step-num">1</span> 鸟瞰与立问</div>
+            <button type="button" class="step-title step-toggle" aria-expanded="true" onclick="toggleStepCard('s1')" title="点击收起或展开本步">
+              <span class="step-num">1</span>
+              <span>鸟瞰与立问</span>
+              <span class="step-meta"><span class="step-sum-badge" id="stepSum1"></span><span class="step-chev"><span data-ic="chevron-right" data-ic-cls="ic-sm"></span></span></span>
+            </button>
             <div class="flex">
               <button class="btn btn-xs" id="btnEditorial" style="display:none;" onclick="fillEditorialNote()">
                 <span data-ic="scroll" data-ic-cls="ic-sm"></span>原书题解
@@ -257,81 +261,98 @@
               </button>
             </div>
           </div>
-          <details class="s1-outline" id="s1OutlineBox" style="display:none;">
-            <summary><span data-ic="list-checks" data-ic-cls="ic-sm"></span><span id="s1OutlineTitle">鸟瞰全篇小节骨架</span></summary>
-            <div class="s1-outline-list" id="s1OutlineList"></div>
-          </details>
-          <div class="field">
-            <label id="s1BgLbl">历史坐标 <small>（何时写 / 当时死局 / 反驳谁）</small></label>
-            <textarea id="s1Bg" rows="3" placeholder="先鸟瞰题解与小节，可点「原书题解」或「AI背景」填入…" oninput="saveRoundField('bg', this.value)"></textarea>
-          </div>
-          <div class="field">
-            <label id="s1GuessLbl">读前立问 <small>（先提 1–3 个想搞懂的问题，带着问题读）</small></label>
-            <div class="flex" style="align-items:flex-end; gap:6px;">
-              <textarea id="s1GuessInput" rows="1" style="flex:1;" placeholder="输入 1 个想搞懂的问题，回车或点添加…" oninput="onGuessInput()"></textarea>
-              <button type="button" class="btn btn-xs btn-soft" style="flex-shrink:0;" onclick="addGuessItem()">
-                <span data-ic="plus" data-ic-cls="ic-sm"></span>添加
-              </button>
+          <div class="step-body">
+            <details class="s1-outline" id="s1OutlineBox" style="display:none;">
+              <summary><span data-ic="list-checks" data-ic-cls="ic-sm"></span><span id="s1OutlineTitle">鸟瞰全篇小节骨架</span></summary>
+              <div class="s1-outline-list" id="s1OutlineList"></div>
+            </details>
+            <div class="field">
+              <label id="s1BgLbl">历史坐标 <small>（何时写 / 当时死局 / 反驳谁）</small></label>
+              <textarea id="s1Bg" rows="3" placeholder="先鸟瞰题解与小节，可点「原书题解」或「AI背景」填入…" oninput="saveRoundField('bg', this.value)"></textarea>
             </div>
-            <div class="guess-list" id="s1GuessList" style="display:none;"></div>
+            <div class="field">
+              <label id="s1GuessLbl">读前立问 <small>（先提 1–3 个想搞懂的问题，带着问题读）</small></label>
+              <div class="flex" style="align-items:flex-end; gap:6px;">
+                <textarea id="s1GuessInput" rows="1" style="flex:1;" placeholder="输入 1 个想搞懂的问题，回车添加…" oninput="onGuessInput()"></textarea>
+                <button type="button" class="btn btn-xs btn-soft" style="flex-shrink:0;" onclick="addGuessItem()">
+                  <span data-ic="plus" data-ic-cls="ic-sm"></span>添加
+                </button>
+              </div>
+              <div class="guess-list" id="s1GuessList" style="display:none;"></div>
+            </div>
           </div>
         </div>
 
         <!-- Step 2: 曾国藩训诂扫障 + 毛主席四色符号分级 -->
-        <div class="step-card">
+        <div class="step-card" id="stepCard2" data-step="s2">
           <div class="step-head">
-            <div class="step-title"><span class="step-num">2</span> 划词眉批 & 释义</div>
-          </div>
-
-          <div class="pending-quote-bar" id="pendingQuoteBar">
-            <span id="pendingQuoteTxt" style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;"></span>
-            <button class="btn btn-xs btn-ghost" onclick="clearPendingQuote()">✕</button>
-          </div>
-
-          <div class="field">
-            <textarea id="inNote" rows="2" placeholder="写下要害提炼、反驳质疑、切己体察或字词释义…（Ctrl+Enter 快速记下）"></textarea>
-          </div>
-          <div class="between" style="margin-bottom:8px;">
-            <select id="inColor" style="width:auto; padding:3px 7px;" onchange="onInColorChange()">
-              <option value="red">要害（红 · 核心论断）</option>
-              <option value="blue">质疑（蓝 · 批驳划界）</option>
-              <option value="yellow">切己（黄 · 照镜联想）</option>
-              <option value="none">释义（灰 · 概念扫障）</option>
-            </select>
-            <button class="btn btn-primary btn-xs" onclick="submitNote()">
-              <span data-ic="pen" data-ic-cls="ic-sm"></span>记下批注
+            <button type="button" class="step-title step-toggle" aria-expanded="true" onclick="toggleStepCard('s2')" title="点击收起或展开本步">
+              <span class="step-num">2</span>
+              <span>划词眉批 & 释义</span>
+              <span class="step-meta"><span class="step-sum-badge" id="stepSum2"></span><span class="step-chev"><span data-ic="chevron-right" data-ic-cls="ic-sm"></span></span></span>
             </button>
           </div>
+          <div class="step-body">
+            <div class="pending-quote-bar" id="pendingQuoteBar">
+              <span id="pendingQuoteTxt" style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;"></span>
+              <button class="btn btn-xs btn-ghost" onclick="clearPendingQuote()">✕</button>
+            </div>
 
-          <div class="ct-chip-bar" id="ctChipBar" style="display:none;"></div>
+            <div class="field">
+              <textarea id="inNote" rows="2" placeholder="写下要害提炼、反驳质疑、切己体察或字词释义…（Ctrl+Enter 快速记下）"></textarea>
+            </div>
+            <div class="between" style="margin-bottom:8px;">
+              <select id="inColor" style="width:auto; padding:3px 7px;" onchange="onInColorChange()">
+                <option value="red">要害（红 · 核心论断）</option>
+                <option value="blue">质疑（蓝 · 批驳划界）</option>
+                <option value="yellow">切己（黄 · 照镜联想）</option>
+                <option value="none">释义（灰 · 概念扫障）</option>
+              </select>
+              <button class="btn btn-primary btn-xs" onclick="submitNote()">
+                <span data-ic="pen" data-ic-cls="ic-sm"></span>记下批注
+              </button>
+            </div>
 
-          <div class="an-filter-bar" id="anFilterBar" style="display:none;"></div>
-          <div id="anFeed"></div>
+            <div class="ct-chip-bar" id="ctChipBar" style="display:none;"></div>
 
-          <details id="prevRoundsBox" style="display:none; margin-top:10px; padding-top:8px; border-top:1px dashed var(--border);">
-            <summary><span data-ic="clock" data-ic-cls="ic-sm"></span>展开对照以前读这篇的旧想法</summary>
-            <div id="prevRoundsList" style="margin-top:8px;"></div>
-          </details>
+            <div class="an-filter-bar" id="anFilterBar" style="display:none;"></div>
+            <div id="anFeed"></div>
+
+            <details id="prevRoundsBox" style="display:none; margin-top:10px; padding-top:8px; border-top:1px dashed var(--border);">
+              <summary><span data-ic="clock" data-ic-cls="ic-sm"></span>展开对照以前读这篇的旧想法</summary>
+              <div id="prevRoundsList" style="margin-top:8px;"></div>
+            </details>
+          </div>
         </div>
 
         <!-- Step 3: 毛主席辩论求真 + 梁启超卡片串珠 -->
-        <div class="step-card">
+        <div class="step-card" id="stepCard3" data-step="s3">
           <div class="step-head">
-            <div class="step-title"><span class="step-num">3</span> AI 读书小组（辩论 · 串珠）</div>
+            <button type="button" class="step-title step-toggle" aria-expanded="true" onclick="toggleStepCard('s3')" title="点击收起或展开本步">
+              <span class="step-num">3</span>
+              <span>AI 读书小组（辩论 · 串珠）</span>
+              <span class="step-meta"><span class="step-sum-badge" id="stepSum3"></span><span class="step-chev"><span data-ic="chevron-right" data-ic-cls="ic-sm"></span></span></span>
+            </button>
             <button class="btn btn-xs btn-primary" onclick="askStudyGroupAI()">
               <span data-ic="users" data-ic-cls="ic-sm"></span>发起讨论
             </button>
           </div>
-          <div class="muted" id="s3BeadInfo" style="margin-bottom:8px;"></div>
-          <div class="field">
-            <textarea id="s3Notes" rows="3" placeholder="把 AI 读书小组的纠偏要点、反面边界、跨书串珠结论贴在这里…" oninput="saveRoundField('groupNotes', this.value)"></textarea>
+          <div class="step-body">
+            <div class="muted" id="s3BeadInfo" style="margin-bottom:8px;"></div>
+            <div class="field">
+              <textarea id="s3Notes" rows="3" placeholder="把 AI 读书小组的纠偏要点、反面边界、跨书串珠结论贴在这里…" oninput="saveRoundField('groupNotes', this.value)"></textarea>
+            </div>
           </div>
         </div>
 
         <!-- Step 4: 曾国藩合卷扎记 + SQ3R 合卷复述 + 毛主席无字之书 -->
-        <div class="step-card">
+        <div class="step-card" id="stepCard4" data-step="s4">
           <div class="step-head">
-            <div class="step-title"><span class="step-num">4</span> 合卷扎记 & 画圈</div>
+            <button type="button" class="step-title step-toggle" aria-expanded="true" onclick="toggleStepCard('s4')" title="点击收起或展开本步">
+              <span class="step-num">4</span>
+              <span>合卷扎记 & 画圈</span>
+              <span class="step-meta"><span class="step-sum-badge" id="stepSum4"></span><span class="step-chev"><span data-ic="chevron-right" data-ic-cls="ic-sm"></span></span></span>
+            </button>
             <div class="flex" style="gap:5px;">
               <button type="button" class="btn btn-xs" id="btnReciteBlind" onclick="toggleReciteBlind()" title="遮住原文，真正合卷凭记忆写扎记与自答（按 Esc 恢复）">
                 <span data-ic="eye-off" data-ic-cls="ic-sm"></span><span>合卷遮文</span>
@@ -341,39 +362,41 @@
               </button>
             </div>
           </div>
-          <div class="field">
-            <label>1. 合卷扎记 <small>（合上原文，用大白话记下心得与真招，可多行拉伸）</small></label>
-            <textarea id="s4Move" rows="3" placeholder="不用原文套话，合卷写下这篇给你的硬招式、逻辑要点或切己体悟…" oninput="saveArtField('move', this.value)"></textarea>
-          </div>
-          <div class="field">
-            <label>2. 遇时知用 <small>（现实遇何事/何境时，触发调用这篇真招）</small></label>
-            <textarea id="s4Trigger" rows="2" placeholder="如：当团队一团和气不敢指问题，或遇事分不清敌友时怎么办？" oninput="saveArtField('triggerQ', this.value)"></textarea>
-          </div>
-          <div class="field">
-            <label>3. 跨篇串珠 <small>（选填：与已读哪篇互参对照）</small></label>
-            <textarea id="s4Beads" rows="1" placeholder="如：与《反对本本主义》或《树立正确戒色观》呼应…" oninput="saveArtField('beads', this.value)"></textarea>
-          </div>
-          <hr class="hr" />
-          <details id="pracDetails">
-            <summary><span data-ic="leaf" data-ic-cls="ic-sm"></span>无字之书（现实用上再随缘补记 · <span id="pracCnt">0</span> 项）</summary>
-            <div style="margin-top:8px;">
-              <div class="field">
-                <textarea id="pracEv" rows="2" placeholder="现实遇到了什么事？怎么用这篇招式或心法？（可多行拉伸，Ctrl+Enter 快速添加）" oninput="onPracEvInput()"></textarea>
-              </div>
-              <div class="flex" style="margin-bottom:8px;">
-                <select id="pracRes" style="flex:1; padding:4px 8px;" onchange="onPracResChange(this)">
-                  <option value="管用 · 跑通了">管用 · 跑通了</option>
-                  <option value="部分有效 · 需微调">部分有效 · 需微调</option>
-                  <option value="失灵 · 踩到边界">失灵 · 踩到边界</option>
-                  <option value="__custom__">＋ 添加自定义状态…</option>
-                </select>
-                <button type="button" class="btn btn-xs btn-green" onclick="addPractice()">
-                  <span data-ic="plus" data-ic-cls="ic-sm"></span>添加项
-                </button>
-              </div>
-              <div id="pracList"></div>
+          <div class="step-body">
+            <div class="field">
+              <label>1. 合卷扎记 <small>（合上原文，用大白话记下心得与真招，可多行拉伸）</small></label>
+              <textarea id="s4Move" rows="3" placeholder="不用原文套话，合卷写下这篇给你的硬招式、逻辑要点或切己体悟…" oninput="saveArtField('move', this.value)"></textarea>
             </div>
-          </details>
+            <div class="field">
+              <label>2. 遇时知用 <small>（现实遇何事/何境时，触发调用这篇真招）</small></label>
+              <textarea id="s4Trigger" rows="2" placeholder="如：当团队一团和气不敢指问题，或遇事分不清敌友时怎么办？" oninput="saveArtField('triggerQ', this.value)"></textarea>
+            </div>
+            <div class="field">
+              <label>3. 跨篇串珠 <small>（选填：与已读哪篇互参对照）</small></label>
+              <textarea id="s4Beads" rows="1" placeholder="如：与《反对本本主义》或《树立正确戒色观》呼应…" oninput="saveArtField('beads', this.value)"></textarea>
+            </div>
+            <hr class="hr" />
+            <details id="pracDetails">
+              <summary><span data-ic="leaf" data-ic-cls="ic-sm"></span>无字之书（现实用上再随缘补记 · <span id="pracCnt">0</span> 项）</summary>
+              <div style="margin-top:8px;">
+                <div class="field">
+                  <textarea id="pracEv" rows="2" placeholder="现实遇到了什么事？怎么用这篇招式或心法？（可多行拉伸，Ctrl+Enter 快速添加）" oninput="onPracEvInput()"></textarea>
+                </div>
+                <div class="flex" style="margin-bottom:8px;">
+                  <select id="pracRes" style="flex:1; padding:4px 8px;" onchange="onPracResChange(this)">
+                    <option value="管用 · 跑通了">管用 · 跑通了</option>
+                    <option value="部分有效 · 需微调">部分有效 · 需微调</option>
+                    <option value="失灵 · 踩到边界">失灵 · 踩到边界</option>
+                    <option value="__custom__">＋ 添加自定义状态…</option>
+                  </select>
+                  <button type="button" class="btn btn-xs btn-green" onclick="addPractice()">
+                    <span data-ic="plus" data-ic-cls="ic-sm"></span>添加项
+                  </button>
+                </div>
+                <div id="pracList"></div>
+              </div>
+            </details>
+          </div>
         </div>
       </div>
     </aside>
@@ -1346,6 +1369,6 @@
     }
   }
 </script>
-<script type="module" src="./js/main.js?v=35"></script>
+<script type="module" src="./js/main.js?v=37"></script>
 </body>
 </html>

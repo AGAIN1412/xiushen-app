@@ -157,6 +157,8 @@ export function buildCloudPayload(s) {
   delete clone.paneInputFontSize;
   delete clone.paneLeftW;
   delete clone.paneRightW;
+  delete clone.collapsedSteps;
+  delete clone.collapsedNoteCats;
   delete clone.theme;
   delete clone.readPositions;
   return clone;
@@ -649,6 +651,16 @@ export function mergeStates(localS, remoteS) {
   else delete out.paneLeftW;
   if (localS.paneRightW) out.paneRightW = localS.paneRightW;
   else delete out.paneRightW;
+  if (localS.collapsedSteps && typeof localS.collapsedSteps === 'object') {
+    out.collapsedSteps = Object.assign({}, localS.collapsedSteps);
+  } else {
+    delete out.collapsedSteps;
+  }
+  if (localS.collapsedNoteCats && typeof localS.collapsedNoteCats === 'object') {
+    out.collapsedNoteCats = Object.assign({}, localS.collapsedNoteCats);
+  } else {
+    delete out.collapsedNoteCats;
+  }
   out.theme = localS.theme || 'paper';
   out.noteDisplayMode = localS.noteDisplayMode || 'margin';
   out.sidebarCollapsed = !!localS.sidebarCollapsed;

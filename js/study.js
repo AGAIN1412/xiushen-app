@@ -1077,6 +1077,7 @@ export function confirmSentenceHighlight() {
 
   n.updatedAt = Date.now();
   if (n.status === 'todo') n.status = 'reading';
+  expandNoteCat(color);
   markDateActive();
   closeModal('sentenceModal');
   sentencePickerState = null;
@@ -1610,6 +1611,7 @@ export function quickHighlight(color) {
   r.items.unshift(item);
   n.updatedAt = nowTs;
   if (n.status === 'todo') n.status = 'reading';
+  expandNoteCat(color);
   markDateActive();
   window.getSelection().removeAllRanges();
   hideSelToolbar();
@@ -1634,6 +1636,7 @@ export function highlightAndAnnotate(presetColor) {
   window.getSelection().removeAllRanges();
   hideSelToolbar();
   if (focusMode) toggleFocusMode(false);
+  expandStepCard('s2');
   if (window.innerWidth <= 960) openMobileDrawer('right');
   setTimeout(() => {
     const box = document.getElementById('inNote');
@@ -1648,6 +1651,7 @@ export function annotateParagraph(paraIdx) {
   document.getElementById('pendingQuoteTxt').textContent =
     `批注第 ${paraIdx + 1} 段：「${raw.slice(0, 26)}${raw.length > 26 ? '…' : ''}」`;
   if (focusMode) toggleFocusMode(false);
+  expandStepCard('s2');
   if (window.innerWidth <= 960) openMobileDrawer('right');
   setTimeout(() => document.getElementById('inNote').focus(), 120);
 }
@@ -1702,8 +1706,137 @@ export function insertCriticalStarter(qId) {
   autoGrowTextarea(box, 56, 200);
 }
 
+export function toggleStepCard(stepKey, forceCollapsed) {
+  const state = getState();
+  if (!state.collapsedSteps || typeof state.collapsedSteps !== 'object') {
+    state.collapsedSteps = {};
+  }
+  const next = typeof forceCollapsed === 'boolean' ? forceCollapsed : !state.collapsedSteps[stepKey];
+  state.collapsedSteps[stepKey] = next;
+  updateStepSummaries();
+  applyStepCollapsedUI();
+  if (!next) autoGrowRightTextareas();
+  saveState(true);
+}
+
+function expandStepCard(stepKey) {
+  const state = getState();
+  if (state.collapsedSteps && state.collapsedSteps[stepKey]) {
+    toggleStepCard(stepKey, false);
+  }
+}
+
+function applyStepCollapsedUI() {
+  const collapsed = getState().collapsedSteps || {};
+  [
+    ['s1', 'stepCard1'],
+    ['s2', 'stepCard2'],
+    ['s3', 'stepCard3'],
+    ['s4', 'stepCard4']
+  ].forEach(([k, id]) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    const isCollapsed = !!collapsed[k];
+    el.classList.toggle('collapsed', isCollapsed);
+    const btn = el.querySelector('.step-toggle');
+    if (btn) btn.setAttribute('aria-expanded', isCollapsed ? 'false' : 'true');
+  });
+}
+
+function updateStepSummaries(nArg, rArg, gItemsArg, allRoundItemsArg) {
+  const n = nArg || (curArt() ? curNote() : null);
+  const r = rArg || (n ? curRound() : null);
+  if (!n || !r) return;
+  const gItems = gItemsArg || getGuessItemsView(r);
+  const allRoundItems = allRoundItemsArg || r.items || [];
+
+  const s1Parts = [];
+  if (gItems.length) s1Parts.push(`${gItems.length} 问`);
+  if ((r.bg || '').trim()) s1Parts.push('已填坐标');
+  const sum1 = document.getElementById('stepSum1');
+  if (sum1) sum1.textContent = s1Parts.join(' · ');
+
+  const sum2 = document.getElementById('stepSum2');
+  if (sum2) sum2.textContent = allRoundItems.length ? `${allRoundItems.length} 条` : '';
+
+  const sum3 = document.getElementById('stepSum3');
+  if (sum3) sum3.textContent = (r.groupNotes || '').trim() ? '已记' : '';
+
+  const sum4 = document.getElementById('stepSum4');
+  if (sum4) {
+    sum4.textContent = r.sealed ? '已画圈' : (n.move || '').trim() ? '待画圈' : '';
+  }
+}
+
+const NOTE_CAT_META = [
+  { key: 'red', label: '要害', sub: '核心论断' },
+  { key: 'blue', label: '质疑', sub: '批驳划界' },
+  { key: 'yellow', label: '切己', sub: '照镜联想' },
+  { key: 'none', label: '释义', sub: '概念扫障' }
+];
+
+function normalizeNoteCat(color) {
+  return color === 'red' || color === 'blue' || color === 'yellow' ? color : 'none';
+}
+
+function updateNoteFoldAllBtn() {
+  const btn = document.getElementById('anFoldAllBtn');
+  if (!btn) return;
+  const groups = Array.from(document.querySelectorAll('#anFeed .an-group[data-cat]'));
+  const allCollapsed = groups.length > 0 && groups.every((g) => g.classList.contains('collapsed'));
+  btn.textContent = allCollapsed ? '全展开' : '全收起';
+}
+
+export function toggleNoteCat(catKey, forceCollapsed) {
+  const key = normalizeNoteCat(catKey);
+  const state = getState();
+  if (!state.collapsedNoteCats || typeof state.collapsedNoteCats !== 'object') {
+    state.collapsedNoteCats = {};
+  }
+  const next = typeof forceCollapsed === 'boolean' ? forceCollapsed : !state.collapsedNoteCats[key];
+  state.collapsedNoteCats[key] = next;
+  const grp = document.querySelector(`#anFeed .an-group[data-cat="${key}"]`);
+  if (grp) {
+    grp.classList.toggle('collapsed', next);
+    const head = grp.querySelector('.an-group-head');
+    if (head) head.setAttribute('aria-expanded', next ? 'false' : 'true');
+  }
+  updateNoteFoldAllBtn();
+  saveState(true);
+}
+
+export function toggleAllNoteCats() {
+  const groups = Array.from(document.querySelectorAll('#anFeed .an-group[data-cat]'));
+  if (!groups.length) return;
+  const state = getState();
+  if (!state.collapsedNoteCats || typeof state.collapsedNoteCats !== 'object') {
+    state.collapsedNoteCats = {};
+  }
+  const nextCollapsed = !groups.every((g) => g.classList.contains('collapsed'));
+  groups.forEach((g) => {
+    const k = g.dataset.cat;
+    state.collapsedNoteCats[k] = nextCollapsed;
+    g.classList.toggle('collapsed', nextCollapsed);
+    const head = g.querySelector('.an-group-head');
+    if (head) head.setAttribute('aria-expanded', nextCollapsed ? 'false' : 'true');
+  });
+  updateNoteFoldAllBtn();
+  saveState(true);
+}
+
+function expandNoteCat(color) {
+  const key = normalizeNoteCat(color);
+  const state = getState();
+  if (state.collapsedNoteCats && state.collapsedNoteCats[key]) {
+    toggleNoteCat(key, false);
+  }
+}
+
 export function setNoteFeedFilter(f) {
   noteFeedFilter = f || 'all';
+  if (noteFeedFilter === 'red' || noteFeedFilter === 'blue' || noteFeedFilter === 'yellow' || noteFeedFilter === 'none') {
+    expandNoteCat(noteFeedFilter);
+  }
   renderRightPane();
 }
 
@@ -2096,15 +2229,6 @@ export function renderRightPane() {
       ...(counts.none > 0 ? [['none', `释义 ${counts.none}`]] : [])
     ];
     if (!pills.some(([k]) => k === noteFeedFilter)) noteFeedFilter = 'all';
-    if (filterBar) {
-      filterBar.style.display = pills.length > 1 ? 'flex' : 'none';
-      filterBar.innerHTML = pills
-        .map(
-          ([k, lbl]) =>
-            `<button type="button" class="an-filter-chip ${noteFeedFilter === k ? 'active' : ''}" onclick="setNoteFeedFilter('${k}')">${lbl}</button>`
-        )
-        .join('');
-    }
 
     const visibleItems = allRoundItems.filter((it) => {
       if (noteFeedFilter === 'all') return true;
@@ -2113,11 +2237,32 @@ export function renderRightPane() {
       return it.color === noteFeedFilter;
     });
 
-    feed.innerHTML = visibleItems.length
-      ? visibleItems
-          .map((it) => {
-            const cCls = it.color && it.color !== 'none' ? 'c-' + it.color : 'c-none';
-            return `
+    const catBuckets = { red: [], blue: [], yellow: [], none: [] };
+    visibleItems.forEach((it) => {
+      catBuckets[normalizeNoteCat(it.color)].push(it);
+    });
+    const activeGroups = NOTE_CAT_META.filter((m) => catBuckets[m.key].length > 0);
+    const collapsedCats = getState().collapsedNoteCats || {};
+    const allGroupsCollapsed =
+      activeGroups.length > 0 && activeGroups.every((m) => !!collapsedCats[m.key]);
+
+    if (filterBar) {
+      filterBar.style.display = pills.length > 1 ? 'flex' : 'none';
+      filterBar.innerHTML =
+        pills
+          .map(
+            ([k, lbl]) =>
+              `<button type="button" class="an-filter-chip ${noteFeedFilter === k ? 'active' : ''}" onclick="setNoteFeedFilter('${k}')">${lbl}</button>`
+          )
+          .join('') +
+        (activeGroups.length >= 2
+          ? `<button type="button" class="an-fold-all-btn" id="anFoldAllBtn" onclick="toggleAllNoteCats()">${allGroupsCollapsed ? '全展开' : '全收起'}</button>`
+          : '');
+    }
+
+    const renderItemCard = (it) => {
+      const cCls = it.color && it.color !== 'none' ? 'c-' + it.color : 'c-none';
+      return `
         <div class="an-item ${cCls}" id="note-${it.id}">
           <div class="between" style="margin-bottom:5px;">
             <div class="flex" style="gap:5px;">
@@ -2132,6 +2277,27 @@ export function renderRightPane() {
           </div>
           ${it.quote ? `<div class="an-quote" onclick="scrollToPara(${it.paraIdx})" title="点击定位原文">“${esc(it.quote)}”</div>` : ''}
           ${it.text ? `<div class="an-text">${esc(it.text)}</div>` : '<div class="muted" style="font-style:italic;">（仅划线，点“改”可补写眉批）</div>'}
+        </div>
+      `;
+    };
+
+    feed.innerHTML = activeGroups.length
+      ? activeGroups
+          .map((meta) => {
+            const list = catBuckets[meta.key];
+            const isCollapsed = !!collapsedCats[meta.key];
+            return `
+        <div class="an-group g-${meta.key} ${isCollapsed ? 'collapsed' : ''}" data-cat="${meta.key}">
+          <button type="button" class="an-group-head" aria-expanded="${isCollapsed ? 'false' : 'true'}" onclick="toggleNoteCat('${meta.key}')" title="点击收起或展开「${meta.label}」">
+            <span class="an-group-dot d-${meta.key}"></span>
+            <span class="an-group-title">${meta.label}</span>
+            <span class="an-group-sub">${meta.sub}</span>
+            <span class="an-group-meta">
+              <span class="an-group-cnt">${list.length} 条</span>
+              <span class="an-group-chev">${icon('chevron-right', 'ic-sm')}</span>
+            </span>
+          </button>
+          <div class="an-group-body">${list.map(renderItemCard).join('')}</div>
         </div>
       `;
           })
@@ -2167,6 +2333,8 @@ export function renderRightPane() {
   document.getElementById('s4Move').value = n ? n.move || '' : '';
   document.getElementById('s4Trigger').value = n ? n.triggerQ || '' : '';
   document.getElementById('s4Beads').value = n ? n.beads || '' : '';
+  applyStepCollapsedUI();
+  updateStepSummaries(n, r, getGuessItemsView(r), allRoundItems);
   autoGrowRightTextareas();
 
   renderPracResOptions();
@@ -2201,10 +2369,14 @@ export function scrollToPara(pIdx) {
 }
 
 export function focusNoteItem(id, openDrawerOnMobile = false) {
+  expandStepCard('s2');
+  const target = findNoteItem(id);
+  if (target) expandNoteCat(target.color);
   let el = document.getElementById('note-' + id);
   if (!el && noteFeedFilter !== 'all') {
     noteFeedFilter = 'all';
     renderRightPane();
+    if (target) expandNoteCat(target.color);
     el = document.getElementById('note-' + id);
   }
   if (openDrawerOnMobile && window.innerWidth <= 820) {
@@ -2351,6 +2523,7 @@ export function fillEditorialNote() {
   r.updatedAt = nowTs;
   n.updatedAt = nowTs;
   if (n.status === 'todo') n.status = 'reading';
+  expandStepCard('s1');
   saveState();
   renderRightPane();
   toast('已一键填入原书题解');
@@ -2383,6 +2556,7 @@ export function submitNote() {
   r.items.unshift(item);
   n.updatedAt = nowTs;
   if (n.status === 'todo') n.status = 'reading';
+  expandNoteCat(item.color);
   markDateActive();
   document.getElementById('inNote').value = '';
   clearPendingQuote();

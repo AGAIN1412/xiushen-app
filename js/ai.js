@@ -116,6 +116,7 @@ export function askBackgroundAI() {
       r.updatedAt = nowTs;
       n.updatedAt = nowTs;
       if (n.status === 'todo' && txt.trim()) n.status = 'reading';
+      if (getState().collapsedSteps) getState().collapsedSteps.s1 = false;
       saveState();
       requestRenderAll();
       toast('已写入第①步坐标');
@@ -201,6 +202,7 @@ ${itemsText || '（暂无核心批注，请围绕这篇文章最硬的分析工�
       rn.groupNotes = (rn.groupNotes ? rn.groupNotes + '\n\n' : '') + txt;
       rn.updatedAt = nowTs;
       n.updatedAt = nowTs;
+      if (getState().collapsedSteps) getState().collapsedSteps.s3 = false;
       markDateActive();
       saveState();
       requestRenderAll();
