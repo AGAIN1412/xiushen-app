@@ -45,6 +45,38 @@
 .fc-ans p { margin-bottom: 6px; }
 .fc-ans p:last-child { margin-bottom: 0; }
 
+.hub-book-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+.hub-book-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--ink-2);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  font-family: inherit;
+  transition: all 0.14s;
+}
+.hub-book-chip:hover {
+  border-color: var(--border-2);
+  color: var(--ink);
+}
+.hub-book-chip.active {
+  background: var(--red-bg);
+  border-color: rgba(178, 50, 38, 0.35);
+  color: var(--red-dark);
+}
+
 .table-wrap {
   overflow-x: auto;
   border: 1px solid var(--border);

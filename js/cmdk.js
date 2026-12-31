@@ -53,8 +53,8 @@ function buildCommands() {
       group: '快捷导航与操作',
       icon: 'book',
       title: '切换至：读书 · 原文精读',
-      sub: '《毛选》全七卷 387 篇精读台',
-      keywords: 'study 读书 原文 毛选 精读',
+      sub: '经典书库（《毛选》《走向光明》等）划词精读',
+      keywords: 'study 读书 原文 毛选 走向光明 精读 书库',
       run: () => requestSwitchView('study')
     },
     {
@@ -177,6 +177,7 @@ export function renderCmdkList() {
         let score = 0;
         if (a.t.toLowerCase().includes(q)) score += 10;
         if (move.toLowerCase().includes(q) || tq.toLowerCase().includes(q)) score += 8;
+        if ((a.bookTitle || '').toLowerCase().includes(q) || (a.bookShort || '').toLowerCase().includes(q)) score += 6;
         if (cats.toLowerCase().includes(q) || beads.toLowerCase().includes(q)) score += 5;
         if (a.v.toLowerCase().includes(q) || (a.d || '').toLowerCase().includes(q)) score += 2;
         return score > 0 ? { art: a, note: n, score } : null;
@@ -198,12 +199,12 @@ export function renderCmdkList() {
 
   const artItems = artHits.map(({ art, note }) => {
     const cnt = sealedCount(art.id);
-    const subParts = [art.v];
+    const subParts = [art.bookShort || '经典', art.v];
     if (cnt) subParts.push(`已圈 ${cnt} 轮`);
     if (note?.move) subParts.push(note.move);
     return {
       id: 'art_' + art.id,
-      group: q ? '《毛选》篇目与招式匹配' : '最近精读篇目',
+      group: q ? '经典书库篇目与招式匹配' : '最近精读篇目',
       icon: 'file-text',
       title: `《${art.t}》`,
       sub: subParts.join(' · '),

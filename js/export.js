@@ -48,13 +48,13 @@ export function copyHubMd() {
   const clean = (s) => String(s || '').replace(/\|/g, '｜').replace(/\n/g, ' ');
   const list = getTouchedArticles();
   const lines = [
-    '# 《毛选》多篇串珠总表',
+    '# 经典精读多篇串珠总表',
     '',
-    '| 篇名 | 轮次 | 一句话招式 | 场景触发问句 | 串珠关联 |',
-    '| :--- | :--- | :--- | :--- | :--- |',
+    '| 书籍 | 篇名 | 轮次 | 一句话招式 | 场景触发问句 | 串珠关联 |',
+    '| :--- | :--- | :--- | :--- | :--- | :--- |',
     ...list.map(
       ({ art, note }) =>
-        `| 《${clean(art.t)}》 | ${sealedCount(art.id) ? sealedCount(art.id) + '圈' : '攻读中'} | ${clean(note.move)} | ${clean(note.triggerQ)} | ${clean(note.beads)} |`
+        `| ${clean(art.bookShort || '经典')} | 《${clean(art.t)}》 | ${sealedCount(art.id) ? sealedCount(art.id) + '圈' : '攻读中'} | ${clean(note.move)} | ${clean(note.triggerQ)} | ${clean(note.beads)} |`
     )
   ];
   copyText(lines.join('\n'));
@@ -66,23 +66,23 @@ export function buildReadingMarkdown() {
   const list = getTouchedArticles();
   const cLabel = { red: '要害', blue: '质疑', yellow: '联想', none: '随手记' };
   return [
-    '# 《毛选》原文精读与批注档案',
+    '# 经典精读与批注档案',
     `> 导出日期：${todayStr()} ｜ 已封存篇数：${Object.values(state.notes).filter((n) => n.status === 'done').length} 篇`,
     '',
     '## 一、遇事查招总表',
-    '| 篇名 | 轮次 | 一句话招式 | 场景触发问句 | 串珠关联 |',
-    '| :--- | :--- | :--- | :--- | :--- |',
+    '| 书籍 | 篇名 | 轮次 | 一句话招式 | 场景触发问句 | 串珠关联 |',
+    '| :--- | :--- | :--- | :--- | :--- | :--- |',
     ...(list.length
       ? list.map(
           ({ art, note }) =>
-            `| 《${clean(art.t)}》 | ${sealedCount(art.id)}圈 | ${clean(note.move)} | ${clean(note.triggerQ)} | ${clean(note.beads)} |`
+            `| ${clean(art.bookShort || '经典')} | 《${clean(art.t)}》 | ${sealedCount(art.id)}圈 | ${clean(note.move)} | ${clean(note.triggerQ)} | ${clean(note.beads)} |`
         )
-      : ['| （暂无） | | | | |']),
+      : ['| （暂无） | | | | | |']),
     '',
     '## 二、单篇原文划线与多轮批注详档',
     ...list
       .flatMap(({ art, note }) => [
-        `### 《${art.t}》（${art.d || art.v}）`,
+        `### ${art.bookTitle ? `《${art.bookTitle}》· ` : ''}《${art.t}》（${art.d || art.v}）`,
         `- **一句话招式**：${note.move || '（未填）'}`,
         `- **场景触发问句**：${note.triggerQ || '（未填）'}`,
         note.beads ? `- **串珠关联**：${note.beads}` : '',
@@ -111,7 +111,7 @@ export function buildReadingMarkdown() {
 }
 
 export function exportAllMd() {
-  downloadFile(`毛选精读批注档案_${todayStr()}.md`, buildReadingMarkdown(), 'text/markdown;charset=utf-8');
+  downloadFile(`经典精读批注档案_${todayStr()}.md`, buildReadingMarkdown(), 'text/markdown;charset=utf-8');
   toast('读书 Markdown 已导出');
 }
 
@@ -151,7 +151,7 @@ export function exportRikeMd() {
 
 export function exportJSON() {
   downloadFile(
-    `修身日课与毛选精读备份_${todayStr()}.json`,
+    `修身时时知非全站备份_${todayStr()}.json`,
     JSON.stringify(getState(), null, 2),
     'application/json;charset=utf-8'
   );

@@ -1,7 +1,7 @@
 {
-  "name": "修身日课 · 《毛选》精读工作台",
+  "name": "修身 · 时时知非",
   "short_name": "修身",
-  "description": "修身七部曲日课系统 × 《毛泽东选集》全七卷原文划词精读 · GitHub 私有仓库双向同步",
+  "description": "日课七部曲 × 经典书库（《毛泽东选集》《走向光明》等）原文划词精读 · GitHub 私有仓库双向同步",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

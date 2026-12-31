@@ -68,6 +68,65 @@ body.focus-reading .pane-right {
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
 }
 
+/* Book Shelf Selector (Multi-Book Classification) */
+.book-shelf {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+  margin-bottom: 8px;
+}
+.book-tab {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--ink-2);
+  cursor: pointer;
+  font-family: inherit;
+  text-align: left;
+  transition: all 0.14s;
+  min-width: 0;
+}
+.book-tab:hover {
+  border-color: var(--border-2);
+  background: var(--card);
+}
+.book-tab.active {
+  background: var(--red-bg);
+  border-color: rgba(178, 50, 38, 0.36);
+  color: var(--red-dark);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+}
+.book-tab-title {
+  font-family: var(--serif);
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  width: 100%;
+}
+.book-tab.active .book-tab-title {
+  color: var(--red-dark);
+}
+.book-tab-meta {
+  font-size: 10.5px;
+  color: var(--ink-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  width: 100%;
+}
+.book-tab.active .book-tab-meta {
+  color: var(--red-dark);
+  opacity: 0.85;
+}
+
 .vol-chips {
   display: flex;
   gap: 4px;
@@ -247,10 +306,10 @@ body.focus-reading .pane-right {
 .article-canvas.sentence-mode .sentence-mode-hint {
   display: flex;
 }
-.article-canvas.sentence-mode .para-wrap:not(.is-heading) {
+.article-canvas.sentence-mode .para-wrap:not(.is-heading):not(.is-figure) {
   cursor: pointer;
 }
-.article-canvas.sentence-mode .para-wrap:not(.is-heading):hover {
+.article-canvas.sentence-mode .para-wrap:not(.is-heading):not(.is-figure):hover {
   background: var(--blue-bg);
 }
 
@@ -262,7 +321,86 @@ body.focus-reading .pane-right {
   border-radius: 8px;
   transition: background 0.22s ease;
 }
-.para-wrap.is-heading { padding-right: 10px; }
+.para-wrap.is-heading,
+.para-wrap.is-figure { padding-right: 10px; }
+.para-wrap.is-figure:hover { background: transparent; }
+
+/* Embedded Book Diagrams & Figures */
+.para-figure {
+  margin: 14px auto;
+  padding: 10px;
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  text-align: center;
+  box-shadow: var(--shadow);
+}
+.para-figure img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 0 auto;
+  border-radius: 6px;
+  cursor: zoom-in;
+  transition: transform 0.16s ease;
+}
+.para-figure img:hover {
+  transform: scale(1.008);
+}
+.para-figure figcaption {
+  margin-top: 7px;
+  font-family: var(--sans);
+  font-size: 11.5px;
+  color: var(--ink-3);
+}
+[data-theme="dark"] .para-figure {
+  background: #ECEAE4;
+  border-color: var(--border-2);
+}
+[data-theme="dark"] .para-figure img {
+  filter: brightness(0.94);
+}
+[data-theme="dark"] .para-figure figcaption {
+  color: #5C574E;
+}
+
+/* Full-screen Image Zoom Lightbox */
+.img-lightbox {
+  padding: 18px;
+}
+.img-lightbox-box {
+  position: relative;
+  max-width: 94vw;
+  max-height: 90vh;
+  background: var(--card);
+  border: 1px solid var(--border-2);
+  border-radius: 12px;
+  padding: 12px;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.45);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+.img-lightbox-box img {
+  display: block;
+  max-width: calc(94vw - 24px);
+  max-height: calc(86vh - 46px);
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  border-radius: 6px;
+  background: #fff;
+}
+.img-lightbox-bar {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 12px;
+  color: var(--ink-2);
+}
 .para-wrap:hover { background: var(--surface-tint); }
 .para-wrap.flash {
   background: rgba(178, 50, 38, 0.16) !important;
@@ -446,7 +584,7 @@ mark.hl-yellow { background: var(--hl-yellow); border-bottom: 1.5px solid rgba(1
 }
 
 /* Margin Mode (古籍旁批 / Google Docs 边栏) */
-.article-canvas.mode-margin .para-wrap:not(.is-heading) {
+.article-canvas.mode-margin .para-wrap:not(.is-heading):not(.is-figure) {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 228px;
   gap: 14px;
@@ -493,7 +631,7 @@ mark.hl-yellow { background: var(--hl-yellow); border-bottom: 1.5px solid rgba(1
   border-left-style: solid;
 }
 @media (max-width: 1180px) {
-  .article-canvas.mode-margin .para-wrap:not(.is-heading) {
+  .article-canvas.mode-margin .para-wrap:not(.is-heading):not(.is-figure) {
     grid-template-columns: minmax(0, 1fr) 178px;
     gap: 10px;
   }

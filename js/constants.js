@@ -2,6 +2,7 @@ export const STATE_KEY = 'maoxuan_rike_suite_v2';
 export const LEGACY_KEY = 'maoxuan_full_state_v1';
 export const GH_CFG_KEY = 'maoxuan_gh_sync_cfg_v1';
 export const CORPUS_URL = './data/maoxuan_corpus_387.json.gz';
+export const BOOKS_INDEX_URL = './data/books.json';
 
 export const SRS_INTERVALS = [1, 3, 7, 15, 30, 60];
 

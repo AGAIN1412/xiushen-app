@@ -7,6 +7,9 @@ import {
   saveState,
   markDeletedId,
   unmarkDeletedId,
+  getBooks,
+  getBookById,
+  getArticlesByBook,
   getCorpus,
   getCorpusMap,
   inferType,
@@ -59,6 +62,21 @@ export function toggleFocusMode(forceVal) {
     closeMobileDrawers();
     toast('已进入专注阅读模式（按 Esc 或 F 退出）', { duration: 1800 });
   }
+}
+
+export function openImgLightbox(src, caption) {
+  const bd = document.getElementById('imgLightbox');
+  const img = document.getElementById('imgLightboxImg');
+  const cap = document.getElementById('imgLightboxCap');
+  if (!bd || !img) return;
+  img.src = src;
+  img.alt = caption || '原书插图';
+  if (cap) cap.textContent = caption || '';
+  bd.classList.add('open');
+}
+
+export function closeImgLightbox() {
+  document.getElementById('imgLightbox')?.classList.remove('open');
 }
 
 export function openMobileDrawer(side) {
@@ -131,15 +149,73 @@ export function restoreReadPosition(artId) {
   });
 }
 
-// ==================== CATALOG & CUSTOM CATEGORIES ====================
+// ==================== BOOK SHELF, CATALOG & CUSTOM CATEGORIES ====================
+function shortenVolLabel(v, bookId) {
+  if (v === '全部') return bookId === 'maoxuan' ? '全七卷' : '全书';
+  if (v.includes('（静火版）')) return v.replace('（静火版）', '');
+  const m = v.match(/^(第[一二三四五六七八九十]+章)\s*(.*)$/);
+  if (m) return m[1];
+  if (v === '序言与导读') return '序言';
+  if (v === '附录与后记') return '附录';
+  return v.length > 6 ? v.slice(0, 6) : v;
+}
+
+export function renderBookShelf() {
+  const shelf = document.getElementById('bookShelf');
+  if (!shelf) return;
+  const books = getBooks();
+  const state = getState();
+  if (!books.some((b) => b.id === state.activeBookId) && books.length) {
+    state.activeBookId = books[0].id;
+  }
+  const allLbl = document.getElementById('cmAllLabel');
+  if (allLbl) allLbl.textContent = `书籍书库 (${books.length})`;
+
+  shelf.innerHTML = books
+    .map((b) => {
+      const arts = getArticlesByBook(b.id);
+      const doneCnt = arts.filter((a) => sealedCount(a.id) > 0).length;
+      const isActive = state.activeBookId === b.id;
+      return `
+      <button type="button" class="book-tab ${isActive ? 'active' : ''}" onclick="selectBook('${b.id}')" title="${esc(b.title)}${b.subtitle ? ' · ' + esc(b.subtitle) : ''}">
+        <span class="book-tab-title">《${esc(b.title)}》</span>
+        <span class="book-tab-meta">${esc(b.category || '经典')} · ${arts.length}篇${doneCnt ? ` · ${doneCnt}圈` : ''}</span>
+      </button>
+    `;
+    })
+    .join('');
+}
+
+export function selectBook(bookId) {
+  const state = getState();
+  const book = getBookById(bookId);
+  if (!book) return;
+  state.activeBookId = book.id;
+  state.volFilter = '全部';
+  state.catalogMode = 'all';
+  saveState(true);
+  renderCatalogHeaderState();
+  renderBookShelf();
+  buildVolChips();
+  renderCatalog();
+}
+
 export function buildVolChips() {
   const state = getState();
-  const shortName = (v) => (v === '全部' ? '全七卷' : v.replace('（静火版）', ''));
-  document.getElementById('volChips').innerHTML = VOLUME_LIST.map(
-    (v) => `
-    <button class="v-chip ${state.volFilter === v ? 'active' : ''}" onclick="setVolFilter('${v}')">${shortName(v)}</button>
+  const book = getBookById(state.activeBookId);
+  const vols = (book && book.volumes && book.volumes.length) ? book.volumes : VOLUME_LIST;
+  if (!vols.includes(state.volFilter)) {
+    state.volFilter = '全部';
+  }
+  const el = document.getElementById('volChips');
+  if (!el) return;
+  el.innerHTML = vols
+    .map(
+      (v) => `
+    <button class="v-chip ${state.volFilter === v ? 'active' : ''}" title="${esc(v)}" onclick="setVolFilter('${v}')">${esc(shortenVolLabel(v, book?.id))}</button>
   `
-  ).join('');
+    )
+    .join('');
 }
 
 export function setCatalogMode(mode) {
@@ -154,7 +230,11 @@ export function renderCatalogHeaderState() {
   document.getElementById('cmCustom').classList.toggle('active', isCustom);
   document.getElementById('cmAll').classList.toggle('active', !isCustom);
   document.getElementById('customCatBar').style.display = isCustom ? 'flex' : 'none';
+  const shelf = document.getElementById('bookShelf');
+  if (shelf) shelf.style.display = isCustom ? 'none' : 'grid';
   document.getElementById('volChips').style.display = isCustom ? 'none' : 'flex';
+  renderBookShelf();
+  buildVolChips();
 }
 
 export function setVolFilter(v) {
@@ -174,7 +254,7 @@ export function renderCatalog() {
   const activeId = curArt().id;
   const box = document.getElementById('catalogList');
 
-  const renderItem = (a) => {
+  const renderItem = (a, showBookTag = false) => {
     const cnt = sealedCount(a.id);
     const annos = totalAnnoCount(a.id);
     const n = state.notes[a.id];
@@ -184,11 +264,16 @@ export function renderCatalog() {
         : n && n.status === 'reading'
           ? '在读'
           : '';
+    const metaBase = showBookTag
+      ? `${a.bookShort || '经典'} · ${a.v}`
+      : a.bookId === 'maoxuan' && a.d
+        ? a.d.slice(0, 5)
+        : a.p || a.v;
     return `
       <div class="cat-item ${a.id === activeId ? 'active' : ''}" onclick="selectArticle('${a.id}')">
         <div style="min-width:0;">
           <div class="cat-item-title">${esc(a.t)}</div>
-          <div class="cat-item-sub">${esc(a.d ? a.d.slice(0, 5) : a.v)}${annos ? ` · ${annos}批` : ''}</div>
+          <div class="cat-item-sub">${esc(metaBase)}${annos ? ` · ${annos}批` : ''}</div>
         </div>
         ${badge ? `<span class="cat-badges">${badge}</span>` : ''}
       </div>
@@ -203,6 +288,9 @@ export function renderCatalog() {
         .join(' ');
       return (
         a.t.toLowerCase().includes(q) ||
+        (a.bookTitle || '').toLowerCase().includes(q) ||
+        (a.bookShort || '').toLowerCase().includes(q) ||
+        (a.v || '').toLowerCase().includes(q) ||
         cats.toLowerCase().includes(q) ||
         (n &&
           ((n.move || '').toLowerCase().includes(q) ||
@@ -210,8 +298,8 @@ export function renderCatalog() {
       );
     });
     box.innerHTML = hits.length
-      ? `<div class="cat-group-row"><span class="cat-group">全七卷搜索结果（${hits.length} 篇）</span></div>` +
-        hits.slice(0, 80).map(renderItem).join('')
+      ? `<div class="cat-group-row"><span class="cat-group">全书库搜索结果（${hits.length} 篇）</span></div>` +
+        hits.slice(0, 80).map((a) => renderItem(a, true)).join('')
       : '<div class="muted" style="text-align:center; padding:18px;">未找到匹配篇目</div>';
     return;
   }
@@ -219,7 +307,7 @@ export function renderCatalog() {
   if (state.catalogMode === 'custom') {
     const totalAssigned = new Set(state.categories.flatMap((c) => c.articleIds || [])).size;
     document.getElementById('customCatSummary').textContent =
-      `${state.categories.length} 个分类 · ${totalAssigned} 篇`;
+      `${state.categories.length} 个书单 · ${totalAssigned} 篇`;
 
     let html = state.categories
       .map((cat) => {
@@ -228,7 +316,7 @@ export function renderCatalog() {
         <div class="cat-group-row">
           <span class="cat-group">${esc(cat.name)}（${arts.length}）</span>
         </div>
-        ${arts.length ? arts.map(renderItem).join('') : '<div class="muted" style="padding:4px 10px 8px; font-size:11.5px;">暂无文章，在「全七卷」打开任意篇点「归入分类」即可添加</div>'}
+        ${arts.length ? arts.map((a) => renderItem(a, true)).join('') : '<div class="muted" style="padding:4px 10px 8px; font-size:11.5px;">暂无文章，在「书籍书库」打开任意篇点「归入分类」即可添加</div>'}
       `;
       })
       .join('');
@@ -240,19 +328,26 @@ export function renderCatalog() {
       .map((id) => corpusMap[id]);
     if (uncatTouched.length) {
       html +=
-        `<div class="cat-group-row"><span class="cat-group">未分类 · 已批注/在读（${uncatTouched.length}）</span></div>` +
-        uncatTouched.map(renderItem).join('');
+        `<div class="cat-group-row"><span class="cat-group">未归类 · 已批注/在读（${uncatTouched.length}）</span></div>` +
+        uncatTouched.map((a) => renderItem(a, true)).join('');
     }
     if (!state.categories.length && !uncatTouched.length) {
       html =
-        '<div class="muted" style="text-align:center; padding:22px;">还没有自定义分类，点上方「管理分类」创建主题书单</div>';
+        '<div class="muted" style="text-align:center; padding:22px;">还没有自定义书单，点上方「管理书单」创建</div>';
     }
     box.innerHTML = html;
   } else {
-    const filtered = state.volFilter === '全部' ? corpus : corpus.filter((a) => a.v === state.volFilter);
+    const bookArts = getArticlesByBook(state.activeBookId);
+    const filtered =
+      state.volFilter === '全部' ? bookArts : bookArts.filter((a) => a.v === state.volFilter);
     const groups = {};
     filtered.forEach((a) => {
-      const key = state.volFilter === '全部' ? `${a.v} · ${a.p}` : a.p || a.v;
+      const key =
+        state.volFilter === '全部'
+          ? a.p && a.p !== a.v
+            ? `${a.v} · ${a.p}`
+            : a.v
+          : a.p || a.v;
       if (!groups[key]) groups[key] = [];
       groups[key].push(a);
     });
@@ -260,7 +355,7 @@ export function renderCatalog() {
       .map(
         (k) =>
           `<div class="cat-group-row"><span class="cat-group">${esc(k)}（${groups[k].length}）</span></div>` +
-          groups[k].map(renderItem).join('')
+          groups[k].map((a) => renderItem(a, false)).join('')
       )
       .join('');
   }
@@ -454,6 +549,9 @@ export async function selectArticle(id, skipConfirm = false) {
     if (!ok) return;
   }
   state.activeId = id;
+  if (corpusMap[id]?.bookId) {
+    state.activeBookId = corpusMap[id].bookId;
+  }
   const nextNote = getArtNote(id, false);
   state.activeRoundIdx = nextNote ? nextNote.rounds.length - 1 : 0;
   clearPendingQuote();
@@ -741,8 +839,9 @@ export function confirmSentenceHighlight() {
 
 function getAdjacentArticles(artId) {
   const state = getState();
-  const corpus = getCorpus();
   const corpusMap = getCorpusMap();
+  const cur = corpusMap[artId];
+  const bookArts = cur?.bookId ? getArticlesByBook(cur.bookId) : getCorpus();
   let list = [];
   if (state.catalogMode === 'custom') {
     const cat = state.categories.find((c) => (c.articleIds || []).includes(artId));
@@ -750,10 +849,10 @@ function getAdjacentArticles(artId) {
       list = (cat.articleIds || []).map((id) => corpusMap[id]).filter(Boolean);
     }
   } else if (state.volFilter && state.volFilter !== '全部') {
-    list = corpus.filter((a) => a.v === state.volFilter);
+    list = bookArts.filter((a) => a.v === state.volFilter);
   }
   if (!list.length || !list.some((a) => a.id === artId)) {
-    list = corpus;
+    list = bookArts;
   }
   const idx = list.findIndex((a) => a.id === artId);
   return {
@@ -901,6 +1000,18 @@ export function renderReader() {
         <div class="para-heading">${formatTextWithHighlightsAndFootnotes(cleanText, pNotes)}</div>
       </div>`;
       }
+      const imgMatch = raw.match(/^!\[([^\]]*)\]\(([^)]+)\)$/);
+      if (imgMatch) {
+        const [, imgAlt, imgUrl] = imgMatch;
+        const safeUrl = esc(imgUrl);
+        const safeAlt = esc(imgAlt || '原书插图');
+        return `<div class="para-wrap is-figure" id="p-${idx}" data-pidx="${idx}">
+        <figure class="para-figure">
+          <img src="${safeUrl}" alt="${safeAlt}" loading="lazy" onclick="openImgLightbox('${safeUrl}', '${safeAlt}')" />
+          <figcaption>${safeAlt} · 点击放大</figcaption>
+        </figure>
+      </div>`;
+      }
       if (raw.startsWith('> ')) {
         kindCls = 'para-quote';
         cleanText = raw.slice(2);
@@ -1024,8 +1135,9 @@ export function renderReader() {
       <h1 class="art-title">${esc(a.t)}${titleStar}</h1>
       ${a.d ? `<div class="art-date">（${esc(a.d)}）</div>` : ''}
       <div class="art-meta-bar">
+        ${a.bookTitle ? `<span class="badge b-blue">《${esc(a.bookTitle)}》</span>` : ''}
         <span class="badge b-amber">${esc(a.v)}</span>
-        ${a.p ? `<span class="badge b-green">${esc(a.p)}</span>` : ''}
+        ${a.p && a.p !== a.v ? `<span class="badge b-green">${esc(a.p)}</span>` : ''}
         <span class="badge b-red">已画圈 ${sealedCount(a.id)} 轮</span>
         ${catBadgesHtml}
       </div>

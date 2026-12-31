@@ -1,10 +1,11 @@
 import { THEMES } from './constants.js';
 import { hydrateStaticIcons } from './icons.js';
-import { loadCorpusData } from './corpus.js';
+import { loadAllBooks } from './corpus.js';
 import { todayStr, copyText, closeModal, bindModalBackdrops, applyTheme, toast } from './utils.js';
 import {
   getState,
   saveState,
+  setBooks,
   setCorpus,
   getCorpusMap,
   curArt,
@@ -53,12 +54,16 @@ import {
 import {
   isFocusMode,
   toggleFocusMode,
+  openImgLightbox,
+  closeImgLightbox,
   openMobileDrawer,
   closeMobileDrawers,
   toggleSidebar,
   adjustFont,
   applyFontAndSidebar,
   restoreReadPosition,
+  renderBookShelf,
+  selectBook,
   buildVolChips,
   setCatalogMode,
   renderCatalogHeaderState,
@@ -121,6 +126,7 @@ import {
   revealQuizAnswer,
   markQuizFuzzy,
   markQuizKnown,
+  setHubBookFilter,
   renderHubTable,
   jumpArticle,
   jumpReRead
@@ -297,11 +303,14 @@ function bindGlobalHandlers() {
     runCmdkItem,
     // Study & Reader
     toggleFocusMode,
+    openImgLightbox,
+    closeImgLightbox,
     openMobileDrawer,
     closeMobileDrawers,
     toggleSidebar,
     adjustFont,
     setCatalogMode,
+    selectBook,
     setVolFilter,
     renderCatalog,
     openCatManagerModal,
@@ -354,6 +363,7 @@ function bindGlobalHandlers() {
     revealQuizAnswer,
     markQuizFuzzy,
     markQuizKnown,
+    setHubBookFilter,
     renderHubTable,
     jumpArticle,
     jumpReRead,
@@ -477,17 +487,24 @@ async function initApp() {
   registerServiceWorker();
 
   try {
-    const corpus = await loadCorpusData();
-    setCorpus(corpus);
+    const { books, articles } = await loadAllBooks();
+    setBooks(books);
+    setCorpus(articles);
 
     const state = getState();
     const corpusMap = getCorpusMap();
     if (!corpusMap[state.activeId]) {
-      const def = corpus.find((a) => a.t === '反对自由主义') || corpus[0];
+      const def = articles.find((a) => a.t === '反对自由主义') || articles[0];
       state.activeId = def.id;
+    }
+    if (corpusMap[state.activeId]?.bookId) {
+      state.activeBookId = corpusMap[state.activeId].bookId;
+    } else if (books.length) {
+      state.activeBookId = books[0].id;
     }
 
     applyFontAndSidebar();
+    renderBookShelf();
     buildVolChips();
     renderAll();
     updateClock();

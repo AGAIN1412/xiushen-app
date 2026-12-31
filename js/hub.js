@@ -4,6 +4,7 @@ import { esc, toast } from './utils.js';
 import {
   getState,
   saveState,
+  getBooks,
   getCorpusMap,
   getArtNote,
   curRound,
@@ -143,12 +144,12 @@ export function renderQuizCard() {
       ${
         !quizRev
           ? `
-        <div class="muted" style="margin-bottom:14px;">先别偷看！闭眼想 10 秒：这对应《毛选》哪一篇？破局招式是什么？</div>
+        <div class="muted" style="margin-bottom:14px;">先别偷看！闭眼想 10 秒：这对应哪本书哪一篇？破局招式是什么？</div>
         <button class="btn btn-primary" onclick="revealQuizAnswer()">翻开对照招式</button>
       `
           : `
         <div class="fc-ans">
-          <p><strong>对应篇目：</strong>《${esc(art.t)}》（${esc(art.d || art.v)} · 已画圈 ${sealedCount(art.id)} 轮）</p>
+          <p><strong>对应篇目：</strong>${art.bookTitle ? `《${esc(art.bookTitle)}》· ` : ''}《${esc(art.t)}》（${esc(art.d || art.v)} · 已画圈 ${sealedCount(art.id)} 轮）</p>
           <p><strong>一句话招式：</strong>${esc(note.move || '（未填）')}</p>
           ${note.beads ? `<p><strong>串珠关联：</strong>${esc(note.beads)}</p>` : ''}
           ${latestItem ? `<p><strong>当时批注：</strong>${latestItem.quote ? '「' + esc(latestItem.quote) + '」' : ''}${esc(latestItem.text)}</p>` : ''}
@@ -163,15 +164,38 @@ export function renderQuizCard() {
   `;
 }
 
+export function setHubBookFilter(bookId) {
+  getState().hubBookFilter = bookId || 'all';
+  saveState(true);
+  renderHubTable();
+}
+
 export function renderHubTable() {
+  const state = getState();
+  const books = getBooks();
+  const allTouched = getTouchedArticles();
+  const activeFilter = state.hubBookFilter || 'all';
+
+  const bar = document.getElementById('hubBookBar');
+  if (bar && books.length) {
+    bar.innerHTML = [
+      `<button type="button" class="hub-book-chip ${activeFilter === 'all' ? 'active' : ''}" onclick="setHubBookFilter('all')">全部书籍 (${allTouched.length})</button>`,
+      ...books.map((b) => {
+        const cnt = allTouched.filter(({ art }) => art.bookId === b.id).length;
+        return `<button type="button" class="hub-book-chip ${activeFilter === b.id ? 'active' : ''}" onclick="setHubBookFilter('${b.id}')">《${esc(b.title)}》 (${cnt})</button>`;
+      })
+    ].join('');
+  }
+
   const q = (document.getElementById('hubSearch').value || '').trim().toLowerCase();
-  const list = getTouchedArticles().filter(({ art, note }) => {
+  const list = allTouched.filter(({ art, note }) => {
+    if (activeFilter !== 'all' && art.bookId !== activeFilter) return false;
     const cats = getArticleCategories(art.id)
       .map((c) => c.name)
       .join(' ');
     return (
       !q ||
-      [art.t, cats, note.move, note.triggerQ, note.beads].some((v) =>
+      [art.t, art.bookTitle, art.bookShort, art.v, cats, note.move, note.triggerQ, note.beads].some((v) =>
         (v || '').toLowerCase().includes(q)
       )
     );
@@ -179,7 +203,7 @@ export function renderHubTable() {
   const tb = document.getElementById('hubTableBody');
   if (!list.length) {
     tb.innerHTML =
-      '<tr><td colspan="5" style="text-align:center; padding:26px; color:var(--ink-3);">暂无已批注或封存的篇目。</td></tr>';
+      '<tr><td colspan="5" style="text-align:center; padding:26px; color:var(--ink-3);">当前筛选下暂无已批注或封存的篇目。</td></tr>';
     return;
   }
   tb.innerHTML = list
@@ -194,7 +218,7 @@ export function renderHubTable() {
       <tr>
         <td>
           <strong style="font-family:var(--serif); font-size:14px;">《${esc(art.t)}》</strong>
-          <div class="muted" style="margin-top:2px;">${esc(art.d || art.v)} · ${cnt ? `已画圈 ${cnt} 轮` : '攻读中'}</div>
+          <div class="muted" style="margin-top:2px;">${esc(art.bookShort || '')}${art.bookShort ? ' · ' : ''}${esc(art.v)} · ${cnt ? `已画圈 ${cnt} 轮` : '攻读中'}</div>
           <div class="flex" style="margin-top:4px; gap:4px;">
             <span class="badge ${srs.cls}">${esc(srs.label)}</span>
             ${cats}
@@ -221,6 +245,7 @@ export function renderHubTable() {
 export function jumpArticle(id) {
   const state = getState();
   state.activeId = id;
+  if (getCorpusMap()[id]?.bookId) state.activeBookId = getCorpusMap()[id].bookId;
   const n = getArtNote(id, false);
   state.activeRoundIdx = n ? n.rounds.length - 1 : 0;
   saveState(true);
@@ -231,6 +256,7 @@ export function jumpArticle(id) {
 export function jumpReRead(id) {
   const state = getState();
   state.activeId = id;
+  if (getCorpusMap()[id]?.bookId) state.activeBookId = getCorpusMap()[id].bookId;
   const n = getArtNote(id, true);
   const last = n.rounds[n.rounds.length - 1];
   if (last && last.sealed) {

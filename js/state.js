@@ -7,6 +7,8 @@ import {
 } from './constants.js';
 import { todayStr, offsetStr, toast } from './utils.js';
 
+let booksList = [];
+let booksMap = {};
 let corpusList = [];
 let corpusMap = {};
 let currentViewName = 'rike';
@@ -46,12 +48,43 @@ export function setCurrentView(v) {
   currentViewName = v;
 }
 
+export function setBooks(list) {
+  booksList = Array.isArray(list) ? list : [];
+  booksMap = {};
+  booksList.forEach((b) => {
+    booksMap[b.id] = b;
+  });
+}
+
+export function getBooks() {
+  return booksList;
+}
+
+export function getBookById(id) {
+  return booksMap[id] || booksList[0] || null;
+}
+
+export function getBookTitle(bookId) {
+  const b = booksMap[bookId];
+  return b ? b.title : '经典书库';
+}
+
+export function getBookShort(bookId) {
+  const b = booksMap[bookId];
+  return b ? b.shortTitle || b.title : '经典';
+}
+
 export function setCorpus(list) {
   corpusList = Array.isArray(list) ? list : [];
   corpusMap = {};
   corpusList.forEach((a) => {
     corpusMap[a.id] = a;
   });
+}
+
+export function getArticlesByBook(bookId) {
+  if (!bookId || bookId === 'all') return corpusList;
+  return corpusList.filter((a) => a.bookId === bookId);
 }
 
 export function getCorpus() {
@@ -135,8 +168,10 @@ export function blankRikeDay() {
 export function defaultState() {
   return {
     activeId: 'mx_021',
+    activeBookId: 'maoxuan',
+    hubBookFilter: 'all',
     activeRoundIdx: 0,
-    catalogMode: 'custom', // 'custom' | 'all'
+    catalogMode: 'all', // 'all' (按书籍) | 'custom' (我的书单)
     volFilter: '全部',
     fontSize: 17,
     theme: 'paper', // 'paper' | 'sage' | 'dark'
@@ -181,6 +216,8 @@ function loadInitialState() {
       if (!Array.isArray(merged.deletedIds)) merged.deletedIds = [];
       if (!merged.readPositions || typeof merged.readPositions !== 'object') merged.readPositions = {};
       if (!merged.theme) merged.theme = 'paper';
+      if (!merged.activeBookId) merged.activeBookId = 'maoxuan';
+      if (!merged.hubBookFilter) merged.hubBookFilter = 'all';
       if (!p.v3MarginDefaultApplied) {
         merged.noteDisplayMode = 'margin';
         merged.v3MarginDefaultApplied = true;
@@ -325,7 +362,8 @@ export function getBeadLines(excludeId) {
     const art = corpusMap[id];
     if (!art) return;
     if (n.status === 'done' || (n.move && n.move.trim())) {
-      lines.push(`- 《${art.t}》：${(n.move || '').trim() || '（已读）'}`);
+      const bk = art.bookShort ? `[${art.bookShort}] ` : '';
+      lines.push(`- ${bk}《${art.t}》：${(n.move || '').trim() || '（已读）'}`);
     }
   });
   return lines;

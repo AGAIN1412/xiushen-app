@@ -1,4 +1,4 @@
-const CACHE_NAME = 'xiushen-maoxuan-pwa-v11';
+const CACHE_NAME = 'xiushen-maoxuan-pwa-v12';
 const CORPUS_CACHE_NAME = 'xiushen-maoxuan-corpus-v1';
 const VALID_CACHES = [CACHE_NAME, CORPUS_CACHE_NAME];
 
@@ -33,11 +33,27 @@ const APP_SHELL = [
   './js/state.js',
   './js/study.js',
   './js/sync.js',
-  './js/utils.js'
+  './js/utils.js',
+  './data/books.json'
 ];
 
 const CORPUS_ASSETS = [
-  './data/maoxuan_corpus_387.json.gz'
+  './assets/books/zxgm/p027_fig1.jpg',
+  './assets/books/zxgm/p066_fig1.jpg',
+  './assets/books/zxgm/p067_fig1.jpg',
+  './assets/books/zxgm/p068_fig1.png',
+  './assets/books/zxgm/p069_fig1.png',
+  './assets/books/zxgm/p071_fig1.png',
+  './assets/books/zxgm/p072_fig1.png',
+  './assets/books/zxgm/p075_fig1.png',
+  './assets/books/zxgm/p077_fig1.jpg',
+  './assets/books/zxgm/p091_fig1.png',
+  './assets/books/zxgm/p276_fig1.jpg',
+  './assets/books/zxgm/p276_fig2.jpg',
+  './assets/books/zxgm/p277_fig1.png',
+  './assets/books/zxgm/p292_fig1.jpg',
+  './data/maoxuan_corpus_387.json.gz',
+  './data/zxgm_corpus.json.gz'
 ];
 
 async function precacheFresh(cacheName, urls) {
@@ -96,8 +112,9 @@ self.addEventListener('fetch', (event) => {
   // Skip cross-origin API requests (GitHub REST API, Gemini/OpenAI API, etc.)
   if (url.origin !== self.location.origin) return;
 
-  // Immutable compressed corpus: Cache-First for instant offline/online boot
-  if (url.pathname.endsWith('/data/maoxuan_corpus_387.json.gz')) {
+  // Immutable compressed book corpora (*.json.gz) & book illustrations (/assets/books/):
+  // Cache-First for instant offline/online boot without re-downloading on app shell updates
+  if (/\/data\/[^/]+\.json\.gz$/.test(url.pathname) || url.pathname.includes('/assets/books/')) {
     event.respondWith(
       caches.open(CORPUS_CACHE_NAME).then((cache) =>
         cache.match(req, { ignoreSearch: true }).then((cached) => {

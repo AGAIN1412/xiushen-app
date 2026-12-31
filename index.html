@@ -15,21 +15,21 @@
   <link rel="icon" type="image/png" sizes="64x64" href="./assets/icons/favicon-64.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
 
-  <title>修身 · 日课与《毛选》精读工作台</title>
+  <title>修身 · 时时知非</title>
 
-  <link rel="stylesheet" href="./css/tokens.css?v=11" />
-  <link rel="stylesheet" href="./css/layout.css?v=11" />
-  <link rel="stylesheet" href="./css/study.css?v=11" />
-  <link rel="stylesheet" href="./css/hub.css?v=11" />
-  <link rel="stylesheet" href="./css/rike.css?v=11" />
-  <link rel="stylesheet" href="./css/responsive.css?v=11" />
+  <link rel="stylesheet" href="./css/tokens.css?v=12" />
+  <link rel="stylesheet" href="./css/layout.css?v=12" />
+  <link rel="stylesheet" href="./css/study.css?v=12" />
+  <link rel="stylesheet" href="./css/hub.css?v=12" />
+  <link rel="stylesheet" href="./css/rike.css?v=12" />
+  <link rel="stylesheet" href="./css/responsive.css?v=12" />
 </head>
 <body>
 
 <!-- LOADING SCREEN -->
 <div class="loading-mask" id="loadingMask">
   <img src="./assets/icons/icon-192.png" alt="修身" class="loading-icon" width="76" height="76" />
-  <div style="font-family:var(--serif); font-size:16px; font-weight:700;">正在载入修身工作台与《毛选》387 篇原文…</div>
+  <div style="font-family:var(--serif); font-size:16px; font-weight:700;">正在载入「修身 · 时时知非」与经典书库…</div>
   <div class="muted" id="loadingSub">本地离线解压 · 支持 GitHub 私有仓库双向同步</div>
 </div>
 
@@ -48,8 +48,8 @@
       </button>
       <img src="./assets/icons/icon-192.png" alt="修身" class="brand-icon" width="36" height="36" />
       <div class="brand-text-wrap">
-        <div class="brand-title">修身<span class="brand-title-ext"> · 精读工作台</span></div>
-        <div class="brand-sub">日课七部曲 × 《毛选》原文精读</div>
+        <div class="brand-title">修身<span class="brand-title-ext"> · 时时知非</span></div>
+        <div class="brand-sub">日课七部曲</div>
       </div>
     </div>
 
@@ -80,7 +80,7 @@
       <span class="stat-pill jade hide-xs" title="今日七部曲完成进度" onclick="switchView('rike')" style="cursor:pointer;">
         <span data-ic="check-circle" data-ic-cls="ic-sm"></span><span id="topRikeScore">0/7</span>
       </span>
-      <span class="stat-pill hot hide-sm" title="《毛选》已封存画圈篇数">
+      <span class="stat-pill hot hide-sm" title="经典精读已封存画圈篇数">
         <span data-ic="target" data-ic-cls="ic-sm"></span><span id="topDoneCount">0</span> 篇
       </span>
       <span class="stat-pill hide-sm" title="连续践行天数">
@@ -108,24 +108,26 @@
       </div>
       <div class="cat-top">
         <div class="cat-mode-seg">
-          <button class="active" id="cmCustom" onclick="setCatalogMode('custom')">
-            <span data-ic="folder" data-ic-cls="ic-sm"></span>我的分类
+          <button class="active" id="cmAll" onclick="setCatalogMode('all')">
+            <span data-ic="library" data-ic-cls="ic-sm"></span><span id="cmAllLabel">书籍书库</span>
           </button>
-          <button id="cmAll" onclick="setCatalogMode('all')">
-            <span data-ic="library" data-ic-cls="ic-sm"></span>全七卷 (387)
+          <button id="cmCustom" onclick="setCatalogMode('custom')">
+            <span data-ic="folder" data-ic-cls="ic-sm"></span>我的书单
           </button>
         </div>
 
-        <div class="between" id="customCatBar" style="margin-bottom:7px;">
+        <div class="book-shelf" id="bookShelf"></div>
+
+        <div class="between" id="customCatBar" style="margin-bottom:7px; display:none;">
           <span class="muted" id="customCatSummary">自定义主题书单</span>
           <button class="btn btn-xs btn-soft" onclick="openCatManagerModal()">
-            <span data-ic="plus" data-ic-cls="ic-sm"></span>管理分类
+            <span data-ic="plus" data-ic-cls="ic-sm"></span>管理书单
           </button>
         </div>
 
-        <div class="vol-chips" id="volChips" style="display:none;"></div>
+        <div class="vol-chips" id="volChips"></div>
 
-        <input type="text" id="catSearch" placeholder="搜篇名、分类或招式…" style="padding:5px 9px; font-size:12px;" oninput="renderCatalog()" />
+        <input type="text" id="catSearch" placeholder="搜书名、篇名、分类或招式…" style="padding:5px 9px; font-size:12px;" oninput="renderCatalog()" />
       </div>
       <div class="cat-list" id="catalogList"></div>
     </aside>
@@ -351,12 +353,12 @@
       <div class="between" style="margin-bottom:12px;">
         <div>
           <div class="step-title" style="font-size:17px;">
-            <span data-ic="layers" data-ic-cls="ic-md"></span>遇事查招 · 《毛选》多篇串珠总表
+            <span data-ic="layers" data-ic-cls="ic-md"></span>遇事查招 · 经典精读串珠总表
           </div>
-          <div class="muted">现实遇卡点时来这里搜场景，点「遇事二读」带着问题回到原文。</div>
+          <div class="muted">现实遇卡点时来这里搜场景，支持跨书串珠，点「遇事二读」带着问题回到原文。</div>
         </div>
         <div class="flex">
-          <input type="text" id="hubSearch" placeholder="搜场景、招式、分类或篇名…" style="width:200px;" oninput="renderHubTable()" />
+          <input type="text" id="hubSearch" placeholder="搜书名、场景、招式或篇名…" style="width:200px;" oninput="renderHubTable()" />
           <button class="btn" onclick="copyHubMd()">
             <span data-ic="copy" data-ic-cls="ic-sm"></span>复制总表
           </button>
@@ -365,6 +367,7 @@
           </button>
         </div>
       </div>
+      <div class="hub-book-bar" id="hubBookBar"></div>
       <div class="table-wrap">
         <table>
           <thead>
@@ -414,11 +417,11 @@
         <span>原则：宽严适当 · 稳定持久 · 血诚落实</span>
       </div>
 
-      <!-- 到期《毛选》抽考提醒（当有到期篇目时自动显示） -->
+      <!-- 到期精读抽考提醒（当有到期篇目时自动显示） -->
       <div class="rike-due-bar" id="rkDueBar">
         <span class="flex" style="gap:6px;">
           <span data-ic="target" data-ic-cls="ic-sm"></span>
-          <span id="rkDueTxt">今日有到期《毛选》抽考篇目</span>
+          <span id="rkDueTxt">今日有到期精读抽考篇目</span>
         </span>
         <button class="btn btn-xs btn-primary" onclick="startDueReviewFromRike()">去抽考 →</button>
       </div>
@@ -522,14 +525,14 @@
               <div class="flex">
                 <span class="std-hint" id="rkStd3">标准：精读经典 20–30 分钟</span>
                 <button class="btn btn-xs btn-blue" onclick="syncReadingToRike()">
-                  <span data-ic="refresh" data-ic-cls="ic-sm"></span>同步今日《毛选》
+                  <span data-ic="refresh" data-ic-cls="ic-sm"></span>同步今日精读
                 </button>
               </div>
             </div>
             <div class="mit-box">
               <div class="mit-list" id="rkReadList"></div>
               <div class="mit-add-row">
-                <input type="text" id="rkReadInput" placeholder="添加今日读书/学习项（如：毛选精读 / 专业书20页 / 练字，回车添加）…" style="padding:5px 9px; font-size:12.5px;" />
+                <input type="text" id="rkReadInput" placeholder="添加今日读书/学习项（如：走向光明 / 毛选精读 / 专业书20页，回车添加）…" style="padding:5px 9px; font-size:12.5px;" />
                 <button type="button" class="btn btn-xs btn-soft" onclick="addRikeCheckItem('read')">
                   <span data-ic="plus" data-ic-cls="ic-sm"></span>添加
                 </button>
@@ -1118,6 +1121,17 @@
   </div>
 </div>
 
+<!-- IMAGE ZOOM LIGHTBOX -->
+<div class="backdrop img-lightbox" id="imgLightbox">
+  <div class="img-lightbox-box">
+    <div class="img-lightbox-bar">
+      <span id="imgLightboxCap">原书插图</span>
+      <button type="button" class="btn btn-xs" onclick="closeImgLightbox()">关闭 (Esc)</button>
+    </div>
+    <img id="imgLightboxImg" src="" alt="原书插图" />
+  </div>
+</div>
+
 <div class="toast" id="toast"></div>
 
 <script>
@@ -1128,6 +1142,6 @@
     }
   }
 </script>
-<script type="module" src="./js/main.js?v=11"></script>
+<script type="module" src="./js/main.js?v=12"></script>
 </body>
 </html>

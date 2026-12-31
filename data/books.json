@@ -1,0 +1,40 @@
+[
+  {
+    "id": "maoxuan",
+    "title": "毛泽东选集",
+    "shortTitle": "毛选",
+    "author": "毛泽东",
+    "category": "经典政论",
+    "subtitle": "全七卷 387 篇原文精读",
+    "dataUrl": "./data/maoxuan_corpus_387.json.gz",
+    "volumes": [
+      "全部",
+      "第一卷",
+      "第二卷",
+      "第三卷",
+      "第四卷",
+      "第五卷",
+      "第六卷（静火版）",
+      "第七卷（静火版）"
+    ]
+  },
+  {
+    "id": "zxgm",
+    "title": "走向光明",
+    "shortTitle": "走向光明",
+    "author": "日日知非",
+    "category": "修身实修",
+    "subtitle": "终修版 · 系统戒色与修身七部曲实战教材",
+    "dataUrl": "./data/zxgm_corpus.json.gz",
+    "volumes": [
+      "全部",
+      "序言与导读",
+      "第一章 理念解读篇",
+      "第二章 实战方法篇",
+      "第三章 综合论述篇",
+      "第四章 分项论述篇",
+      "第五章 戒色杂谈篇",
+      "附录与后记"
+    ]
+  }
+]

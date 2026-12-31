@@ -102,7 +102,7 @@ export function renderRikeView() {
     dueBar.classList.toggle('show', dueArts.length > 0);
     const txt = document.getElementById('rkDueTxt');
     if (txt && dueArts.length) {
-      txt.textContent = `今日到期《毛选》间隔重复抽考：${dueArts.length} 篇（建议趁间隙 2 分钟闭卷过一遍）`;
+      txt.textContent = `今日到期精读间隔重复抽考：${dueArts.length} 篇（建议趁间隙 2 分钟闭卷过一遍）`;
     }
   }
 
@@ -441,22 +441,27 @@ export function syncReadingToRike() {
         }
       });
     });
-    if (cnt > 0) touchedToday.push(`《${art.t}》（${cnt}条批注）`);
+    if (cnt > 0) {
+      const bk = art.bookShort ? `${art.bookShort}·` : '';
+      touchedToday.push(`《${bk}${art.t}》（${cnt}条批注）`);
+    }
   });
 
   if (!touchedToday.length) {
-    toast(`在读书板块尚未查到 ${targetDate} 的《毛选》批注记录，你也可以手动添加条目`);
+    toast(`在读书板块尚未查到 ${targetDate} 的精读批注记录，你也可以手动添加条目`);
     return;
   }
-  const summary = `精读《毛选》：${touchedToday.join('、')}`;
+  const summary = `精读：${touchedToday.join('、')}`;
   const d = getRikeDay(targetDate);
-  const existing = (d.readItems || []).find((x) => x.text.startsWith('精读《毛选》：'));
+  const existing = (d.readItems || []).find(
+    (x) => x.text.startsWith('精读：') || x.text.startsWith('精读《毛选》：')
+  );
   if (existing) {
     existing.text = summary;
     existing.done = true;
   } else if (d.readItems.length < 8) {
     d.readItems.unshift({
-      id: `read_mx_${Date.now()}`,
+      id: `read_sync_${Date.now()}`,
       text: summary,
       done: true
     });
