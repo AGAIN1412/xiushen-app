@@ -55,6 +55,7 @@ import {
   isFocusMode,
   toggleFocusMode,
   openImgLightbox,
+  toggleImgLightboxZoom,
   closeImgLightbox,
   openMobileDrawer,
   closeMobileDrawers,
@@ -77,6 +78,7 @@ import {
   toggleArticleInCat,
   quickCreateAndAssignCat,
   selectArticle,
+  selectArticleAtPara,
   toggleSentenceMode,
   onParagraphClick,
   toggleSentenceSelection,
@@ -134,6 +136,9 @@ import {
 import {
   renderRikeView,
   startDueReviewFromRike,
+  checkMidnightRollover,
+  adoptYesterdayPlan,
+  dismissYesterdayPlan,
   toggleMinimalMode,
   addRikeCheckItem,
   toggleRikeCheckItem,
@@ -304,6 +309,7 @@ function bindGlobalHandlers() {
     // Study & Reader
     toggleFocusMode,
     openImgLightbox,
+    toggleImgLightboxZoom,
     closeImgLightbox,
     openMobileDrawer,
     closeMobileDrawers,
@@ -321,6 +327,7 @@ function bindGlobalHandlers() {
     toggleArticleInCat,
     quickCreateAndAssignCat,
     selectArticle,
+    selectArticleAtPara,
     toggleSentenceMode,
     onParagraphClick,
     toggleSentenceSelection,
@@ -369,6 +376,8 @@ function bindGlobalHandlers() {
     jumpReRead,
     // Rike
     startDueReviewFromRike,
+    adoptYesterdayPlan,
+    dismissYesterdayPlan,
     toggleMinimalMode,
     addRikeCheckItem,
     toggleRikeCheckItem,
@@ -473,6 +482,10 @@ async function initApp() {
     openArticle: (id) => {
       switchView('study');
       selectArticle(id, true);
+    },
+    openArticleAtPara: (id, paraIdx) => {
+      switchView('study');
+      selectArticleAtPara(id, paraIdx);
     }
   });
   setOnStateChanged(scheduleCloudSync);

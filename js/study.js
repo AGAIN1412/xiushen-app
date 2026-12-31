@@ -10,6 +10,7 @@ import {
   getBooks,
   getBookById,
   getArticlesByBook,
+  searchFullText,
   getCorpus,
   getCorpusMap,
   inferType,
@@ -32,6 +33,7 @@ let activeSelection = null;
 let pendingQuote = null;
 let selDebounceTimer = null;
 let scrollSaveTimer = null;
+let scrollSyncTimer = null;
 let sentenceMode = false;
 let focusMode = false;
 let sentencePickerState = null;
@@ -39,6 +41,8 @@ let sentencePickerState = null;
 let tTotal = 900;
 let tLeft = 900;
 let tId = null;
+let tEndTs = 0;
+let lastIsMobileViewport = window.innerWidth <= 820;
 
 const isTouchDevice = () => 'ontouchstart' in window || navigator.maxTouchPoints > 0;
 
@@ -68,11 +72,31 @@ export function openImgLightbox(src, caption) {
   const bd = document.getElementById('imgLightbox');
   const img = document.getElementById('imgLightboxImg');
   const cap = document.getElementById('imgLightboxCap');
+  const stage = document.getElementById('imgLightboxStage');
+  const btn = document.getElementById('btnImgZoom');
   if (!bd || !img) return;
   img.src = src;
   img.alt = caption || '原书插图';
   if (cap) cap.textContent = caption || '';
+  if (stage) {
+    stage.classList.remove('zoomed');
+    stage.scrollTop = 0;
+    stage.scrollLeft = 0;
+  }
+  if (btn) btn.textContent = '放大 2×';
   bd.classList.add('open');
+}
+
+export function toggleImgLightboxZoom() {
+  const stage = document.getElementById('imgLightboxStage');
+  const btn = document.getElementById('btnImgZoom');
+  if (!stage) return;
+  const isZoomed = stage.classList.toggle('zoomed');
+  if (btn) btn.textContent = isZoomed ? '还原 1×' : '放大 2×';
+  if (!isZoomed) {
+    stage.scrollTop = 0;
+    stage.scrollLeft = 0;
+  }
 }
 
 export function closeImgLightbox() {
@@ -125,22 +149,42 @@ export function updateReadProgress() {
 
   const art = curArt();
   if (!art) return;
+  const rounded = Number(ratio.toFixed(4));
   clearTimeout(scrollSaveTimer);
   scrollSaveTimer = setTimeout(() => {
     const state = getState();
     if (!state.readPositions || typeof state.readPositions !== 'object') {
       state.readPositions = {};
     }
-    state.readPositions[art.id] = Number(ratio.toFixed(4));
+    state.readPositions[art.id] = rounded;
     saveState(true);
   }, 350);
+
+  // Sync meaningful reading progress (>= 2%) across devices (debounced so scrolling never spams cloud)
+  clearTimeout(scrollSyncTimer);
+  scrollSyncTimer = setTimeout(() => {
+    const state = getState();
+    if (!state.readProgress || typeof state.readProgress !== 'object') state.readProgress = {};
+    if (!state.bookLastArt || typeof state.bookLastArt !== 'object') state.bookLastArt = {};
+    const prevRatio = Number(state.readProgress[art.id]?.ratio || 0);
+    if (rounded >= 0.02 || prevRatio >= 0.02) {
+      if (Math.abs(rounded - prevRatio) >= 0.015) {
+        const now = Date.now();
+        state.readProgress[art.id] = { ratio: rounded, updatedAt: now };
+        if (art.bookId) state.bookLastArt[art.bookId] = { artId: art.id, updatedAt: now };
+        saveState(false);
+      }
+    }
+  }, 1500);
 }
 
 export function restoreReadPosition(artId) {
   const scroller = document.getElementById('readerScroll');
   if (!scroller) return;
   const state = getState();
-  const saved = Number((state.readPositions || {})[artId] || 0);
+  const synced = Number((state.readProgress || {})[artId]?.ratio || 0);
+  const local = Number((state.readPositions || {})[artId] || 0);
+  const saved = local > 0.01 ? local : synced;
   requestAnimationFrame(() => {
     const maxScroll = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
     scroller.scrollTop = saved > 0.01 && maxScroll > 0 ? Math.round(saved * maxScroll) : 0;
@@ -297,10 +341,32 @@ export function renderCatalog() {
             (n.triggerQ || '').toLowerCase().includes(q)))
       );
     });
-    box.innerHTML = hits.length
-      ? `<div class="cat-group-row"><span class="cat-group">全书库搜索结果（${hits.length} 篇）</span></div>` +
-        hits.slice(0, 80).map((a) => renderItem(a, true)).join('')
-      : '<div class="muted" style="text-align:center; padding:18px;">未找到匹配篇目</div>';
+    const ftsHits = q.length >= 2 ? searchFullText(q, 20) : [];
+    let outHtml = '';
+    if (hits.length) {
+      outHtml +=
+        `<div class="cat-group-row"><span class="cat-group">篇名与招式命中（${hits.length} 篇）</span></div>` +
+        hits.slice(0, 60).map((a) => renderItem(a, true)).join('');
+    }
+    if (ftsHits.length) {
+      outHtml +=
+        `<div class="cat-group-row"><span class="cat-group">正文段落命中（前 ${ftsHits.length} 篇 · 点即直达）</span></div>` +
+        ftsHits
+          .map(
+            (h) => `
+          <div class="cat-item ${h.art.id === activeId ? 'active' : ''}" onclick="selectArticleAtPara('${h.art.id}', ${h.paraIdx})">
+            <div style="min-width:0;">
+              <div class="cat-item-title">${esc(h.art.t)}</div>
+              <div class="cat-item-sub">${esc(h.art.bookShort || '经典')} · 第${h.paraIdx + 1}段</div>
+              <div class="cat-fts-snip">${esc(h.prefix)}<mark class="fts-mark">${esc(h.match)}</mark>${esc(h.suffix)}</div>
+            </div>
+          </div>
+        `
+          )
+          .join('');
+    }
+    box.innerHTML =
+      outHtml || '<div class="muted" style="text-align:center; padding:18px;">未找到匹配篇目或正文</div>';
     return;
   }
 
@@ -351,13 +417,36 @@ export function renderCatalog() {
       if (!groups[key]) groups[key] = [];
       groups[key].push(a);
     });
-    box.innerHTML = Object.keys(groups)
-      .map(
-        (k) =>
-          `<div class="cat-group-row"><span class="cat-group">${esc(k)}（${groups[k].length}）</span></div>` +
-          groups[k].map((a) => renderItem(a, false)).join('')
-      )
-      .join('');
+
+    // Show "Continue last read" banner if this book has a synced/local last-read article different from current
+    let resumeHtml = '';
+    const lastRec = (state.bookLastArt || {})[state.activeBookId];
+    const lastArt = lastRec && corpusMap[lastRec.artId];
+    if (lastArt && lastArt.bookId === state.activeBookId && lastArt.id !== activeId) {
+      const prog = Number(
+        (state.readProgress || {})[lastArt.id]?.ratio ?? (state.readPositions || {})[lastArt.id] ?? 0
+      );
+      const pct = Math.round(prog * 100);
+      resumeHtml = `
+        <div class="resume-book-bar" onclick="selectArticle('${lastArt.id}', true)" title="续读《${esc(lastArt.t)}》">
+          <div class="resume-book-main">
+            <div class="resume-book-lbl">继续上次阅读</div>
+            <div class="resume-book-title">《${esc(lastArt.t)}》</div>
+          </div>
+          <span class="resume-book-pct">${pct > 0 ? pct + '%' : '续读 →'}</span>
+        </div>
+      `;
+    }
+
+    box.innerHTML =
+      resumeHtml +
+      Object.keys(groups)
+        .map(
+          (k) =>
+            `<div class="cat-group-row"><span class="cat-group">${esc(k)}（${groups[k].length}）</span></div>` +
+            groups[k].map((a) => renderItem(a, false)).join('')
+        )
+        .join('');
   }
 }
 
@@ -550,7 +639,10 @@ export async function selectArticle(id, skipConfirm = false) {
   }
   state.activeId = id;
   if (corpusMap[id]?.bookId) {
-    state.activeBookId = corpusMap[id].bookId;
+    const bid = corpusMap[id].bookId;
+    state.activeBookId = bid;
+    if (!state.bookLastArt || typeof state.bookLastArt !== 'object') state.bookLastArt = {};
+    state.bookLastArt[bid] = { artId: id, updatedAt: Date.now() };
   }
   const nextNote = getArtNote(id, false);
   state.activeRoundIdx = nextNote ? nextNote.rounds.length - 1 : 0;
@@ -559,9 +651,16 @@ export async function selectArticle(id, skipConfirm = false) {
   hideFnPopover();
   hideNotePopover();
   closeMobileDrawers();
-  saveState(true);
+  saveState(false);
   requestRenderAll();
   restoreReadPosition(id);
+}
+
+export async function selectArticleAtPara(id, paraIdx) {
+  await selectArticle(id, true);
+  requestAnimationFrame(() => {
+    setTimeout(() => scrollToPara(paraIdx), 40);
+  });
 }
 
 // ==================== PRECISION OFFSET HIGHLIGHTING & SENTENCE MODE ====================
@@ -1437,11 +1536,25 @@ export function renderRightPane() {
 
   const fnMap = parseFootnoteMap(a.n);
   document.getElementById('btnEditorial').style.display = fnMap['*'] ? 'inline-flex' : 'none';
-  document.getElementById('s1Bg').value = r.bg || '';
+  const isMaoxuan = !a.bookId || a.bookId === 'maoxuan';
+  const bgLbl = document.getElementById('s1BgLbl');
+  const bgIn = document.getElementById('s1Bg');
+  if (bgLbl) {
+    bgLbl.innerHTML = isMaoxuan
+      ? '历史坐标 <small>（何时写 / 当时死局 / 反驳谁）</small>'
+      : '核心痛点与破误区 <small>（针对什么困境 / 破除什么执念）</small>';
+  }
+  if (bgIn) {
+    bgIn.placeholder = isMaoxuan
+      ? '可点「原书题解」或「AI背景」快速填入…'
+      : '这篇直指什么现实困境、破除了哪种常见误区？（可点「AI背景」提炼）';
+  }
+  bgIn.value = r.bg || '';
   document.getElementById('s1Guess').value = r.guess || '';
   const aType = n ? n.type : inferType(a.t);
-  document.getElementById('s1GuessLbl').textContent =
-    aType === 'strategy'
+  document.getElementById('s1GuessLbl').textContent = !isMaoxuan
+    ? '30秒照镜子：读前我对这个问题的直觉与平时常犯的惯性？'
+    : aType === 'strategy'
       ? '30秒先猜破局：换作我处在这个死局，第一反应会怎么打/怎么办？'
       : '30秒照镜子：读前我对这个概念的直觉与平时犯过的毛病？';
 
@@ -1851,10 +1964,11 @@ export function deletePractice(pid) {
   });
 }
 
-// ==================== STUDY TIMER ====================
+// ==================== STUDY TIMER (WALL-CLOCK ACCURATE) ====================
 export function setTimer(sec, btn) {
   clearInterval(tId);
   tId = null;
+  tEndTs = 0;
   tTotal = sec;
   tLeft = sec;
   document.querySelectorAll('#timerModeSeg button').forEach((b) => b.classList.remove('active'));
@@ -1870,32 +1984,42 @@ export function updateClock() {
   el.textContent = `${String(Math.floor(tLeft / 60)).padStart(2, '0')}:${String(tLeft % 60).padStart(2, '0')}`;
 }
 
+function tickTimer() {
+  if (!tId || !tEndTs) return;
+  tLeft = Math.max(0, Math.ceil((tEndTs - Date.now()) / 1000));
+  updateClock();
+  if (tLeft <= 0) {
+    clearInterval(tId);
+    tId = null;
+    tEndTs = 0;
+    const btn = document.getElementById('tBtn');
+    if (btn) btn.innerHTML = icon('play', 'ic-sm');
+    playChime();
+    toast('本段保底攻读时间到！');
+  }
+}
+
 export function toggleTimer() {
   const btn = document.getElementById('tBtn');
   if (tId) {
+    tLeft = Math.max(0, Math.ceil((tEndTs - Date.now()) / 1000));
     clearInterval(tId);
     tId = null;
+    tEndTs = 0;
+    updateClock();
     btn.innerHTML = icon('play', 'ic-sm');
   } else {
     if (tLeft <= 0) tLeft = tTotal;
+    tEndTs = Date.now() + tLeft * 1000;
     btn.innerHTML = icon('pause', 'ic-sm');
-    tId = setInterval(() => {
-      tLeft--;
-      updateClock();
-      if (tLeft <= 0) {
-        clearInterval(tId);
-        tId = null;
-        btn.innerHTML = icon('play', 'ic-sm');
-        playChime();
-        toast('本段保底攻读时间到！');
-      }
-    }, 1000);
+    tId = setInterval(tickTimer, 500);
   }
 }
 
 export function resetTimer() {
   clearInterval(tId);
   tId = null;
+  tEndTs = 0;
   tLeft = tTotal;
   const tBtn = document.getElementById('tBtn');
   if (tBtn) tBtn.innerHTML = icon('play', 'ic-sm');
@@ -1956,7 +2080,15 @@ export function initStudyListeners() {
   });
 
   window.addEventListener('resize', () => {
-    if (getCurrentView() === 'study') renderReader();
+    const isMob = window.innerWidth <= 820;
+    if (isMob !== lastIsMobileViewport) {
+      lastIsMobileViewport = isMob;
+      if (getCurrentView() === 'study') renderReader();
+    }
+  });
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && tId) tickTimer();
   });
 
   document.getElementById('inNote')?.addEventListener('keydown', (e) => {

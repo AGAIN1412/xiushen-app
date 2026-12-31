@@ -540,6 +540,40 @@ textarea { resize: vertical; line-height: 1.55; }
   white-space: nowrap;
   max-width: 240px;
 }
+.cmdk-item.has-snip {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 3px;
+}
+.cmdk-snip-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.cmdk-snip-body,
+.cat-fts-snip {
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--ink-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cat-fts-snip {
+  margin-top: 2px;
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+.fts-mark {
+  background: var(--hl-yellow);
+  color: var(--ink);
+  padding: 0 2px;
+  border-radius: 3px;
+  font-weight: 600;
+}
 .cmdk-foot {
   padding: 7px 14px;
   border-top: 1px solid var(--border);

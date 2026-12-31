@@ -17,12 +17,12 @@
 
   <title>修身 · 时时知非</title>
 
-  <link rel="stylesheet" href="./css/tokens.css?v=12" />
-  <link rel="stylesheet" href="./css/layout.css?v=12" />
-  <link rel="stylesheet" href="./css/study.css?v=12" />
-  <link rel="stylesheet" href="./css/hub.css?v=12" />
-  <link rel="stylesheet" href="./css/rike.css?v=12" />
-  <link rel="stylesheet" href="./css/responsive.css?v=12" />
+  <link rel="stylesheet" href="./css/tokens.css?v=13" />
+  <link rel="stylesheet" href="./css/layout.css?v=13" />
+  <link rel="stylesheet" href="./css/study.css?v=13" />
+  <link rel="stylesheet" href="./css/hub.css?v=13" />
+  <link rel="stylesheet" href="./css/rike.css?v=13" />
+  <link rel="stylesheet" href="./css/responsive.css?v=13" />
 </head>
 <body>
 
@@ -127,7 +127,7 @@
 
         <div class="vol-chips" id="volChips"></div>
 
-        <input type="text" id="catSearch" placeholder="搜书名、篇名、分类或招式…" style="padding:5px 9px; font-size:12px;" oninput="renderCatalog()" />
+        <input type="text" id="catSearch" placeholder="搜书名、篇名、正文关键词或招式…" style="padding:5px 9px; font-size:12px;" oninput="renderCatalog()" />
       </div>
       <div class="cat-list" id="catalogList"></div>
     </aside>
@@ -224,7 +224,7 @@
             </div>
           </div>
           <div class="field">
-            <label>历史坐标 <small>（何时写 / 当时死局 / 反驳谁）</small></label>
+            <label id="s1BgLbl">历史坐标 <small>（何时写 / 当时死局 / 反驳谁）</small></label>
             <textarea id="s1Bg" rows="2" placeholder="可点「原书题解」或「AI背景」快速填入…" oninput="saveRoundField('bg', this.value)"></textarea>
           </div>
           <div class="field">
@@ -601,6 +601,19 @@
               </div>
             </div>
 
+            <div class="yesterday-plan-bar" id="rkYesterdayPlanBar">
+              <span class="yesterday-plan-main">
+                <strong>昨日计划：</strong>
+                <span class="yesterday-plan-txt" id="rkYesterdayPlanTxt"></span>
+              </span>
+              <span class="flex" style="gap:4px; flex-shrink:0;">
+                <button type="button" class="btn btn-xs btn-amber" onclick="adoptYesterdayPlan()">+ 加入主线</button>
+                <button type="button" class="btn btn-xs btn-ghost" title="今天不再提示" onclick="dismissYesterdayPlan()">
+                  <span data-ic="x" data-ic-cls="ic-sm"></span>
+                </button>
+              </span>
+            </div>
+
             <div class="mit-box">
               <div class="mit-list" id="rkMitList"></div>
               <div class="mit-add-row">
@@ -844,7 +857,7 @@
   <div class="cmdk-box" role="dialog" aria-modal="true" aria-label="全局命令与篇目搜索">
     <div class="cmdk-input-row">
       <span data-ic="search" data-ic-cls="ic-md"></span>
-      <input type="text" id="cmdkInput" placeholder="搜索 387 篇篇名、自己写过的招式/问句，或输入命令…" autocomplete="off" oninput="renderCmdkList()" />
+      <input type="text" id="cmdkInput" placeholder="搜书名、篇名、正文金句、招式或快捷命令…" autocomplete="off" oninput="renderCmdkList()" />
       <span class="cmdk-kbd">ESC</span>
     </div>
     <div class="cmdk-list" id="cmdkList"></div>
@@ -1126,9 +1139,14 @@
   <div class="img-lightbox-box">
     <div class="img-lightbox-bar">
       <span id="imgLightboxCap">原书插图</span>
-      <button type="button" class="btn btn-xs" onclick="closeImgLightbox()">关闭 (Esc)</button>
+      <span class="flex" style="gap:6px;">
+        <button type="button" class="btn btn-xs btn-soft" id="btnImgZoom" onclick="toggleImgLightboxZoom()">放大 2×</button>
+        <button type="button" class="btn btn-xs" onclick="closeImgLightbox()">关闭 (Esc)</button>
+      </span>
     </div>
-    <img id="imgLightboxImg" src="" alt="原书插图" />
+    <div class="img-lightbox-stage" id="imgLightboxStage">
+      <img id="imgLightboxImg" src="" alt="原书插图" onclick="toggleImgLightboxZoom()" title="点击切换 1× / 2× 缩放" />
+    </div>
   </div>
 </div>
 
@@ -1142,6 +1160,6 @@
     }
   }
 </script>
-<script type="module" src="./js/main.js?v=12"></script>
+<script type="module" src="./js/main.js?v=13"></script>
 </body>
 </html>

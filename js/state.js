@@ -87,6 +87,40 @@ export function getArticlesByBook(bookId) {
   return corpusList.filter((a) => a.bookId === bookId);
 }
 
+/**
+ * 毫秒级全书离线正文检索（跨全部已载入书籍）。
+ * 返回每篇首个命中段落的上下文片段，用于直达段落并高亮定位。
+ */
+export function searchFullText(query, limit = 16) {
+  const q = (query || '').trim().toLowerCase();
+  if (q.length < 2) return [];
+  const hits = [];
+  for (let i = 0; i < corpusList.length; i++) {
+    const art = corpusList[i];
+    const body = art.b || [];
+    for (let pIdx = 0; pIdx < body.length; pIdx++) {
+      const raw = body[pIdx];
+      if (!raw || raw.startsWith('![')) continue;
+      const clean = raw.replace(/^(?:##\s+|>\s+)/, '');
+      const pos = clean.toLowerCase().indexOf(q);
+      if (pos !== -1) {
+        const start = Math.max(0, pos - 16);
+        const end = Math.min(clean.length, pos + q.length + 28);
+        hits.push({
+          art,
+          paraIdx: pIdx,
+          prefix: (start > 0 ? '…' : '') + clean.slice(start, pos),
+          match: clean.slice(pos, pos + q.length),
+          suffix: clean.slice(pos + q.length, end) + (end < clean.length ? '…' : '')
+        });
+        break; // 每篇取首条命中，保持结果覆盖面
+      }
+    }
+    if (hits.length >= limit) break;
+  }
+  return hits;
+}
+
 export function getCorpus() {
   return corpusList;
 }
@@ -138,12 +172,14 @@ export function blankRikeDay() {
     premise: false,
     premiseNote: '',
     minimalMode: false,
+    prevPlanDismissed: false,
     fitItems: [],
     readItems: [],
     tasks: [],
+    fieldTs: {},
     c1: false,
-    sleepTime: '22:30',
-    wakeTime: '06:00',
+    sleepTime: '',
+    wakeTime: '',
     n1: '',
     c2: false,
     n2: '',
@@ -178,7 +214,9 @@ export function defaultState() {
     noteDisplayMode: 'margin', // 'bubble' | 'margin' | 'below'
     v3MarginDefaultApplied: true,
     sidebarCollapsed: false,
-    readPositions: {}, // local-only per-article scroll ratio
+    readPositions: {}, // local scroll cache (also hydrated from synced readProgress)
+    readProgress: {}, // synced per-article progress: { [artId]: { ratio, updatedAt } }
+    bookLastArt: {}, // synced per-book last-read article: { [bookId]: { artId, updatedAt } }
     activityDates: [],
     doneSinceLastCluster: 0,
     settings: {
@@ -215,6 +253,8 @@ function loadInitialState() {
       if (!Array.isArray(merged.categories)) merged.categories = base.categories;
       if (!Array.isArray(merged.deletedIds)) merged.deletedIds = [];
       if (!merged.readPositions || typeof merged.readPositions !== 'object') merged.readPositions = {};
+      if (!merged.readProgress || typeof merged.readProgress !== 'object') merged.readProgress = {};
+      if (!merged.bookLastArt || typeof merged.bookLastArt !== 'object') merged.bookLastArt = {};
       if (!merged.theme) merged.theme = 'paper';
       if (!merged.activeBookId) merged.activeBookId = 'maoxuan';
       if (!merged.hubBookFilter) merged.hubBookFilter = 'all';
@@ -458,5 +498,6 @@ export function getRikeDay(dStr) {
   if (!Array.isArray(merged.fitItems)) merged.fitItems = [];
   if (!Array.isArray(merged.readItems)) merged.readItems = [];
   if (!Array.isArray(merged.tasks)) merged.tasks = [];
+  if (!merged.fieldTs || typeof merged.fieldTs !== 'object') merged.fieldTs = {};
   return merged;
 }

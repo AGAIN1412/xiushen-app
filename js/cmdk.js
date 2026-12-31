@@ -3,6 +3,7 @@ import { esc } from './utils.js';
 import {
   getState,
   getCorpus,
+  searchFullText,
   getArticleCategories,
   sealedCount,
   getDueReviewArticles,
@@ -212,10 +213,24 @@ export function renderCmdkList() {
     };
   });
 
-  cmdItems = [...(q ? artItems : commands.slice(0, 7)), ...(q ? commands : artItems)];
+  // Full-text paragraph search across all 434 articles when query >= 2 chars
+  const ftsItems =
+    q.length >= 2
+      ? searchFullText(q, 12).map((h) => ({
+          id: `fts_${h.art.id}_${h.paraIdx}`,
+          group: '正文全文命中（点击直达段落）',
+          icon: 'search',
+          title: `《${h.art.t}》`,
+          sub: `${h.art.bookShort || '经典'} · 第${h.paraIdx + 1}段`,
+          snippetHtml: `${esc(h.prefix)}<mark class="fts-mark">${esc(h.match)}</mark>${esc(h.suffix)}`,
+          run: () => cmdHandlers.openArticleAtPara?.(h.art.id, h.paraIdx)
+        }))
+      : [];
+
+  cmdItems = [...(q ? artItems : commands.slice(0, 7)), ...ftsItems, ...(q ? commands : artItems)];
   if (!cmdItems.length) {
     listEl.innerHTML =
-      '<div class="muted" style="text-align:center; padding:26px;">没有找到匹配的命令或篇目</div>';
+      '<div class="muted" style="text-align:center; padding:26px;">没有找到匹配的命令、篇目或正文段落</div>';
     return;
   }
 
@@ -227,6 +242,19 @@ export function renderCmdkList() {
       if (item.group !== lastGroup) {
         lastGroup = item.group;
         grpHtml = `<div class="cmdk-group">${esc(item.group)}</div>`;
+      }
+      if (item.snippetHtml) {
+        return `${grpHtml}
+        <div class="cmdk-item has-snip ${idx === activeIdx ? 'active' : ''}" data-cidx="${idx}" onclick="runCmdkItem(${idx})">
+          <div class="cmdk-snip-head">
+            <div class="cmdk-item-main">
+              ${icon(item.icon, 'ic-sm')}
+              <span class="cmdk-item-title">${esc(item.title)}</span>
+            </div>
+            <span class="cmdk-item-sub">${esc(item.sub)}</span>
+          </div>
+          <div class="cmdk-snip-body">${item.snippetHtml}</div>
+        </div>`;
       }
       return `${grpHtml}
       <div class="cmdk-item ${idx === activeIdx ? 'active' : ''}" data-cidx="${idx}" onclick="runCmdkItem(${idx})">

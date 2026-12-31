@@ -15,6 +15,7 @@ import {
   replaceState,
   defaultState,
   defaultRikeConfig,
+  blankRikeDay,
   saveState,
   getCorpus,
   getCorpusMap,
@@ -157,7 +158,125 @@ export function buildCloudPayload(s) {
   return clone;
 }
 
-// 结构化无冲突双向合并：notes 按文章 -> 轮次 -> 批注 ID；分类按 updatedAt 防止移出复活；rike 按日期合并
+function deriveArticleStatus(note) {
+  const rounds = note.rounds || [];
+  if (rounds.some((r) => !!r.sealed)) return 'done';
+  const hasArtText =
+    (note.move || '').trim() ||
+    (note.triggerQ || '').trim() ||
+    (note.beads || '').trim() ||
+    (note.practices && note.practices.length > 0);
+  const hasRoundContent = rounds.some(
+    (r) =>
+      (r.bg || '').trim() ||
+      (r.guess || '').trim() ||
+      (r.groupNotes || '').trim() ||
+      (r.items && r.items.length > 0)
+  );
+  return hasArtText || hasRoundContent ? 'reading' : 'todo';
+}
+
+function mergeRikeCheckList(localArr, remoteArr, delSet, ldt, rdt) {
+  const map = new Map();
+  const order = [];
+  const ingest = (arr, fallbackTs, isLocal) => {
+    (arr || []).forEach((it) => {
+      if (!it || !it.id || delSet.has(it.id)) return;
+      const ts = Number(it.updatedAt || fallbackTs || 0);
+      if (!map.has(it.id)) {
+        order.push(it.id);
+        map.set(it.id, { ...it, updatedAt: ts });
+      } else {
+        const ex = map.get(it.id);
+        const exTs = Number(ex.updatedAt || 0);
+        if (ts > exTs || (ts === exTs && isLocal)) {
+          map.set(it.id, { ...it, updatedAt: ts });
+        }
+      }
+    });
+  };
+  ingest(remoteArr, rdt, false);
+  ingest(localArr, ldt, true);
+  return order.map((id) => map.get(id)).filter(Boolean);
+}
+
+function mergeRikeDay(ld, rd, localTs, remoteTs, delSet) {
+  const base = blankRikeDay();
+  const ldt = Number(ld.updatedAt || localTs || 0);
+  const rdt = Number(rd.updatedAt || remoteTs || 0);
+  const preferLocal = ldt >= rdt;
+  const lFt = ld.fieldTs || {};
+  const rFt = rd.fieldTs || {};
+  const out = Object.assign({}, base);
+  const outFt = {};
+
+  const mergeBool = (k) => {
+    const lt = Number(lFt[k] || 0);
+    const rt = Number(rFt[k] || 0);
+    if (lt > 0 || rt > 0) {
+      out[k] = lt >= rt ? !!ld[k] : !!rd[k];
+      outFt[k] = Math.max(lt, rt);
+    } else {
+      // Legacy days without per-field timestamps: preserve completed checkmarks from either side
+      out[k] = Boolean(ld[k] || rd[k]);
+    }
+  };
+
+  ['premise', 'minimalMode', 'prevPlanDismissed', 'c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'c7'].forEach(
+    mergeBool
+  );
+
+  const mergeText = (k, defaultVal = '') => {
+    const lv = String(ld[k] ?? '').trim();
+    const rv = String(rd[k] ?? '').trim();
+    const lt = Number(lFt[k] || 0);
+    const rt = Number(rFt[k] || 0);
+    if (lt > 0 || rt > 0) {
+      if (lt > rt) {
+        // Don't let an untouched empty string overwrite non-empty unless explicitly touched
+        out[k] = lv || (lt > 0 && !rv ? lv : rv);
+      } else if (rt > lt) {
+        out[k] = rv || (rt > 0 && !lv ? rv : lv);
+      } else {
+        out[k] = preferLocal ? lv || rv : rv || lv;
+      }
+      outFt[k] = Math.max(lt, rt);
+      return;
+    }
+    const lNonDef = lv && lv !== defaultVal;
+    const rNonDef = rv && rv !== defaultVal;
+    if (lNonDef && !rNonDef) out[k] = lv;
+    else if (rNonDef && !lNonDef) out[k] = rv;
+    else out[k] = preferLocal ? lv || rv || defaultVal : rv || lv || defaultVal;
+  };
+
+  [
+    'premiseNote',
+    'n1',
+    'n2',
+    'n3',
+    'n4',
+    'n5',
+    'n6',
+    'chantNum',
+    'gain',
+    'flaw',
+    'thanks',
+    'tomorrow'
+  ].forEach((k) => mergeText(k, ''));
+  mergeText('sleepTime', '22:30');
+  mergeText('wakeTime', '06:00');
+  mergeText('status', '清净稳固 · 落实到位');
+
+  out.fitItems = mergeRikeCheckList(ld.fitItems, rd.fitItems, delSet, ldt, rdt);
+  out.readItems = mergeRikeCheckList(ld.readItems, rd.readItems, delSet, ldt, rdt);
+  out.tasks = mergeRikeCheckList(ld.tasks, rd.tasks, delSet, ldt, rdt);
+  out.fieldTs = outFt;
+  out.updatedAt = Math.max(ldt, rdt);
+  return out;
+}
+
+// 结构化无冲突双向合并：notes 按文章 -> 轮次 -> 批注 ID（状态由轮次自动推导）；分类按 updatedAt；rike 同日按字段与子项 ID 细粒度合并
 export function mergeStates(localS, remoteS) {
   if (!remoteS || typeof remoteS !== 'object') return localS;
   const base = defaultState();
@@ -215,31 +334,40 @@ export function mergeStates(localS, remoteS) {
   out.categories = Array.from(catMap.values());
   if (!out.categories.length) out.categories = base.categories;
 
-  // 4. Notes merge by article ID -> round -> item ID (preserves SRS review fields!)
+  // 4. Notes merge by article ID -> round -> item ID (preserves SRS review fields & derives status!)
   const mergedNotes = {};
   const allArtIds = new Set([
     ...Object.keys(remoteS.notes || {}),
     ...Object.keys(localS.notes || {})
   ]);
-  const statusRank = { todo: 0, reading: 1, done: 2 };
   allArtIds.forEach((artId) => {
     const ln = (localS.notes || {})[artId];
     const rn = (remoteS.notes || {})[artId];
     if (ln && !rn) {
       const cp = JSON.parse(JSON.stringify(ln));
-      (cp.rounds || []).forEach((rd) => {
+      cp.rounds = (cp.rounds || []).filter((rd) => !delSet.has(`rd_${artId}_${rd.round}`));
+      cp.rounds.forEach((rd) => {
         rd.items = (rd.items || []).filter((it) => !delSet.has(it.id));
       });
+      if (!cp.rounds.length) {
+        cp.rounds = [{ round: 1, date: todayStr(), bg: '', guess: '', items: [], groupNotes: '', sealed: false }];
+      }
       cp.practices = (cp.practices || []).filter((p) => !delSet.has(p.id));
+      cp.status = deriveArticleStatus(cp);
       mergedNotes[artId] = cp;
       return;
     }
     if (rn && !ln) {
       const cp = JSON.parse(JSON.stringify(rn));
-      (cp.rounds || []).forEach((rd) => {
+      cp.rounds = (cp.rounds || []).filter((rd) => !delSet.has(`rd_${artId}_${rd.round}`));
+      cp.rounds.forEach((rd) => {
         rd.items = (rd.items || []).filter((it) => !delSet.has(it.id));
       });
+      if (!cp.rounds.length) {
+        cp.rounds = [{ round: 1, date: todayStr(), bg: '', guess: '', items: [], groupNotes: '', sealed: false }];
+      }
       cp.practices = (cp.practices || []).filter((p) => !delSet.has(p.id));
+      cp.status = deriveArticleStatus(cp);
       mergedNotes[artId] = cp;
       return;
     }
@@ -254,7 +382,7 @@ export function mergeStates(localS, remoteS) {
     const srsAlt = preferLocal ? rn : ln;
 
     const mNote = {
-      status: (statusRank[ln.status] || 0) >= (statusRank[rn.status] || 0) ? ln.status : rn.status,
+      status: 'todo',
       type: preferLocal ? ln.type || rn.type : rn.type || ln.type,
       move: pickStr(ln.move, rn.move),
       triggerQ: pickStr(ln.triggerQ, rn.triggerQ),
@@ -346,11 +474,12 @@ export function mergeStates(localS, remoteS) {
     if (!mNote.rounds.length) {
       mNote.rounds = [{ round: 1, date: todayStr(), bg: '', guess: '', items: [], groupNotes: '', sealed: false }];
     }
+    mNote.status = deriveArticleStatus(mNote);
     mergedNotes[artId] = mNote;
   });
   out.notes = mergedNotes;
 
-  // 5. Rike merge: config by updatedAt, days by YYYY-MM-DD (including minimalMode & tasks), months by YYYY-MM
+  // 5. Rike merge: config by updatedAt, days by field & sub-item ID (no full-day clobber!), months by YYYY-MM
   const lRk = localS.rike || { config: defaultRikeConfig(), days: {}, months: {} };
   const rRk = remoteS.rike || { config: defaultRikeConfig(), days: {}, months: {} };
   const lCfgTs = Number(lRk.config?.updatedAt || 0);
@@ -365,12 +494,20 @@ export function mergeStates(localS, remoteS) {
   allDates.forEach((d) => {
     const ld = (lRk.days || {})[d];
     const rd = (rRk.days || {})[d];
-    if (ld && !rd) mergedDays[d] = ld;
-    else if (rd && !ld) mergedDays[d] = rd;
-    else {
-      const ldt = Number(ld.updatedAt || localTs);
-      const rdt = Number(rd.updatedAt || remoteTs);
-      mergedDays[d] = ldt >= rdt ? ld : rd;
+    if (ld && !rd) {
+      const cp = Object.assign(blankRikeDay(), JSON.parse(JSON.stringify(ld)));
+      cp.fitItems = (cp.fitItems || []).filter((it) => it && !delSet.has(it.id));
+      cp.readItems = (cp.readItems || []).filter((it) => it && !delSet.has(it.id));
+      cp.tasks = (cp.tasks || []).filter((it) => it && !delSet.has(it.id));
+      mergedDays[d] = cp;
+    } else if (rd && !ld) {
+      const cp = Object.assign(blankRikeDay(), JSON.parse(JSON.stringify(rd)));
+      cp.fitItems = (cp.fitItems || []).filter((it) => it && !delSet.has(it.id));
+      cp.readItems = (cp.readItems || []).filter((it) => it && !delSet.has(it.id));
+      cp.tasks = (cp.tasks || []).filter((it) => it && !delSet.has(it.id));
+      mergedDays[d] = cp;
+    } else {
+      mergedDays[d] = mergeRikeDay(ld, rd, localTs, remoteTs, delSet);
     }
   });
 
@@ -382,12 +519,50 @@ export function mergeStates(localS, remoteS) {
   }
   out.rike = { config: mergedConfig, days: mergedDays, months: mergedMonths };
 
+  // 6. Cross-device reading progress & per-book last-read article merge
+  const mergedProgress = {};
+  const lProg = localS.readProgress || {};
+  const rProg = remoteS.readProgress || {};
+  new Set([...Object.keys(rProg), ...Object.keys(lProg)]).forEach((aid) => {
+    const lp = lProg[aid];
+    const rp = rProg[aid];
+    if (lp && !rp) mergedProgress[aid] = lp;
+    else if (rp && !lp) mergedProgress[aid] = rp;
+    else {
+      mergedProgress[aid] = Number(lp.updatedAt || 0) >= Number(rp.updatedAt || 0) ? lp : rp;
+    }
+  });
+  out.readProgress = mergedProgress;
+
+  const mergedBookLast = {};
+  const lBookLast = localS.bookLastArt || {};
+  const rBookLast = remoteS.bookLastArt || {};
+  new Set([...Object.keys(rBookLast), ...Object.keys(lBookLast)]).forEach((bid) => {
+    const lb = lBookLast[bid];
+    const rb = rBookLast[bid];
+    if (lb && !rb) mergedBookLast[bid] = lb;
+    else if (rb && !lb) mergedBookLast[bid] = rb;
+    else {
+      mergedBookLast[bid] = Number(lb.updatedAt || 0) >= Number(rb.updatedAt || 0) ? lb : rb;
+    }
+  });
+  out.bookLastArt = mergedBookLast;
+
+  // Hydrate local scroll positions from newer synced readProgress
+  const nextPositions = Object.assign({}, localS.readPositions || {});
+  Object.keys(mergedProgress).forEach((aid) => {
+    const rp = mergedProgress[aid];
+    if (rp && typeof rp.ratio === 'number') {
+      nextPositions[aid] = rp.ratio;
+    }
+  });
+
   // Keep local-only UI preferences & AI API key untouched
   out.fontSize = localS.fontSize || 17;
   out.theme = localS.theme || 'paper';
   out.noteDisplayMode = localS.noteDisplayMode || 'margin';
   out.sidebarCollapsed = !!localS.sidebarCollapsed;
-  out.readPositions = localS.readPositions || {};
+  out.readPositions = nextPositions;
   out.settings = Object.assign({}, remoteS.settings || {}, localS.settings || {});
   if (localS.settings && localS.settings.key) out.settings.key = localS.settings.key;
   out._updatedAt = Math.max(localTs, remoteTs);
@@ -437,18 +612,24 @@ async function ghGetFile(filePath) {
   return { exists: true, sha: data.sha || '', content: base64ToUtf8(data.content || '') };
 }
 
-async function ghPutFile(filePath, textContent, sha, commitMsg) {
+async function ghPutFile(filePath, textContent, sha, commitMsg, useKeepalive = false) {
   const body = {
     message: commitMsg || `sync: ${new Date().toISOString()}`,
     content: utf8ToBase64(textContent),
     branch: ghCfg.branch || 'main'
   };
   if (sha) body.sha = sha;
-  const res = await fetch(ghContentUrl(filePath), {
+  const serialized = JSON.stringify(body);
+  const opts = {
     method: 'PUT',
     headers: ghHeaders(),
-    body: JSON.stringify(body)
-  });
+    body: serialized
+  };
+  // Chrome enforces a 64 KiB cap on keepalive bodies; only attach keepalive when safely under cap
+  if (useKeepalive && serialized.length < 52000) {
+    opts.keepalive = true;
+  }
+  const res = await fetch(ghContentUrl(filePath), opts);
   if (res.status === 409) return { conflict: true };
   if (!res.ok) {
     const errObj = await res.json().catch(() => ({}));
@@ -505,9 +686,29 @@ export async function syncWithGitHub(mode = 'auto', retryCount = 0) {
       const corpus = getCorpus();
       const corpusMap = getCorpusMap();
       if (!corpusMap[merged.activeId] && corpus.length) merged.activeId = corpus[0].id;
+
+      // Preserve active text input cursor if background sync merges while user is typing
+      const ae = document.activeElement;
+      const focusSnap =
+        ae && ae.id && (ae.tagName === 'TEXTAREA' || ae.tagName === 'INPUT')
+          ? { id: ae.id, start: ae.selectionStart, end: ae.selectionEnd }
+          : null;
+
       replaceState(merged);
       saveState(true);
       requestRenderAll();
+
+      if (focusSnap) {
+        const el = document.getElementById(focusSnap.id);
+        if (el) {
+          el.focus();
+          try {
+            if (typeof focusSnap.start === 'number') {
+              el.setSelectionRange(focusSnap.start, focusSnap.end);
+            }
+          } catch {}
+        }
+      }
     }
 
     const needPush = !remote.exists || mergedCloudStr !== remoteNormStr;
@@ -516,7 +717,8 @@ export async function syncWithGitHub(mode = 'auto', retryCount = 0) {
         ghCfg.path || 'data.json',
         mergedCloudStr,
         remote.sha,
-        `sync(修身工作台): ${nowStamp()}`
+        `sync(修身工作台): ${nowStamp()}`,
+        mode === 'flush'
       );
       if (putRes.conflict) {
         ghSyncInFlight = false;
@@ -682,8 +884,18 @@ export async function clearGitHubConfig() {
 
 export function initSyncListeners() {
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible' && isGhConfigured() && ghCfg.autoSync) {
+    if (!isGhConfigured() || !ghCfg.autoSync) return;
+    if (document.visibilityState === 'hidden' && ghHasPendingChanges) {
+      clearTimeout(ghSyncTimer);
+      syncWithGitHub('flush');
+    } else if (document.visibilityState === 'visible') {
       if (Date.now() - ghLastAttemptTs > 15000) syncWithGitHub('auto');
+    }
+  });
+  window.addEventListener('pagehide', () => {
+    if (ghHasPendingChanges && isGhConfigured() && ghCfg.autoSync) {
+      clearTimeout(ghSyncTimer);
+      syncWithGitHub('flush');
     }
   });
   window.addEventListener('online', () => {

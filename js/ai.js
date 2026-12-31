@@ -100,12 +100,14 @@ export function applyAiPaste() {
 export function askBackgroundAI() {
   const a = curArt();
   const bk = a.bookTitle ? `《${a.bookTitle}》` : '经典书库';
+  const isMaoxuan = !a.bookId || a.bookId === 'maoxuan';
+  const promptBody = isMaoxuan
+    ? `我准备精读${bk}中的《${a.t}》（${a.d || a.v}）。请不要剧透结论，只用 200 字以内极简还原：\n1. 何时写、当时面临什么棘手的现实局势/内部问题？\n2. 当时正在争论什么？作者主要在反驳哪种错误倾向或对象？\n3. 读前最容易产生的 1 个现代误读。`
+    : `我准备精读${bk}中的《${a.t}》（${a.v}）。请不要剧透全文细节，只用 200 字以内极简提炼：\n1. 这篇主要针对哪种现实困境、心性弱点或常见卡点？\n2. 作者核心在破除哪种错误认知或无效做法？\n3. 读前最容易滑过去或停留在口号的 1 个执行盲区。`;
   openAiModal({
-    title: `还原坐标：《${a.t}》`,
-    prompt:
-      STRICT_ROLE +
-      `我准备精读${bk}中的《${a.t}》（${a.d || a.v}）。请不要剧透结论，只用 200 字以内极简还原：\n1. 何时写、当时面临什么棘手的现实局势/核心问题？\n2. 当时正在争论什么？作者主要在反驳哪种错误倾向或对象？\n3. 读前最容易产生的 1 个误读。`,
-    pasteLabel: '把 AI 还原的背景贴回第①步历史坐标：',
+    title: `${isMaoxuan ? '还原坐标' : '提炼痛点与误区'}：《${a.t}》`,
+    prompt: STRICT_ROLE + promptBody,
+    pasteLabel: isMaoxuan ? '把 AI 还原的背景贴回第①步历史坐标：' : '把 AI 提炼的痛点与误区贴回第①步：',
     onApply: (txt) => {
       const n = curNote();
       const r = curRound();
@@ -116,7 +118,7 @@ export function askBackgroundAI() {
       if (n.status === 'todo' && txt.trim()) n.status = 'reading';
       saveState();
       requestRenderAll();
-      toast('已写入第①步历史坐标');
+      toast('已写入第①步坐标');
     }
   });
 }

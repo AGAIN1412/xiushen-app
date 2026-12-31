@@ -4,6 +4,8 @@ import { todayStr, offsetStr, esc, copyText, openModal, closeModal, toast } from
 import {
   getState,
   saveState,
+  markDeletedId,
+  unmarkDeletedId,
   getCorpusMap,
   markDateActive,
   rikeDayCount,
@@ -16,7 +18,8 @@ import { formatRikeDiaryText } from './export.js';
 import { openAiModal } from './ai.js';
 import { startScenarioQuiz } from './hub.js';
 
-let rikeSelectedDate = todayStr();
+let lastKnownToday = todayStr();
+let rikeSelectedDate = lastKnownToday;
 let calYear = new Date().getFullYear();
 let calMonth = new Date().getMonth(); // 0-11
 let autoSaveFlashTimer = null;
@@ -167,8 +170,112 @@ export function renderRikeView() {
   renderRikeChecklist('fit', d);
   renderRikeChecklist('read', d);
   renderRikeChecklist('mit', d);
+  renderYesterdayPlanBanner(d);
   renderRikeCalendar();
   renderRikeDiagnostics();
+}
+
+export function getSelectedRikeDate() {
+  return rikeSelectedDate;
+}
+
+export function checkMidnightRollover(overrideToday) {
+  const nowToday = overrideToday || todayStr();
+  if (nowToday === lastKnownToday) return false;
+  const wasOnOldToday = rikeSelectedDate === lastKnownToday;
+  lastKnownToday = nowToday;
+  if (wasOnOldToday) {
+    rikeSelectedDate = nowToday;
+    const parts = nowToday.split('-');
+    calYear = parseInt(parts[0], 10);
+    calMonth = parseInt(parts[1], 10) - 1;
+    renderRikeView();
+    requestRenderTopStats();
+    toast(`新的一天开始了，已自动切至今日日课（${nowToday.slice(5)}）`, { duration: 2800 });
+    return true;
+  }
+  renderRikeCalendar();
+  requestRenderTopStats();
+  return true;
+}
+
+function renderYesterdayPlanBanner(dayObj) {
+  const bar = document.getElementById('rkYesterdayPlanBar');
+  const txtEl = document.getElementById('rkYesterdayPlanTxt');
+  if (!bar || !txtEl) return;
+  const d = dayObj || getRikeDay(rikeSelectedDate);
+  if (d.prevPlanDismissed) {
+    bar.style.display = 'none';
+    return;
+  }
+  const prevDate = offsetStr(-1, rikeSelectedDate);
+  const prevPlan = (getState().rike.days[prevDate]?.tomorrow || '').trim();
+  if (!prevPlan) {
+    bar.style.display = 'none';
+    return;
+  }
+  const parts = prevPlan
+    .split(/[；;\n]+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const existingTexts = new Set((d.tasks || []).map((t) => t.text.trim()));
+  const allAdopted = parts.length > 0 && parts.every((p) => existingTexts.has(p));
+  if (allAdopted) {
+    bar.style.display = 'none';
+    return;
+  }
+  txtEl.textContent = prevPlan;
+  bar.style.display = 'flex';
+}
+
+export function adoptYesterdayPlan() {
+  const prevDate = offsetStr(-1, rikeSelectedDate);
+  const prevPlan = (getState().rike.days[prevDate]?.tomorrow || '').trim();
+  if (!prevPlan) return;
+  const d = getRikeDay(rikeSelectedDate);
+  const existing = new Set((d.tasks || []).map((t) => t.text.trim()));
+  const parts = prevPlan
+    .split(/[；;\n]+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const now = Date.now();
+  let added = 0;
+  for (const text of parts) {
+    if (d.tasks.length >= 3) break;
+    if (existing.has(text)) continue;
+    d.tasks.push({
+      id: `mit_${now}_${Math.random().toString(36).slice(2, 6)}`,
+      text,
+      done: false,
+      updatedAt: now
+    });
+    existing.add(text);
+    added++;
+  }
+  if (!added) {
+    toast('今日 3 条主线已满或已包含昨日计划');
+    return;
+  }
+  d.prevPlanDismissed = true;
+  d.fieldTs.prevPlanDismissed = now;
+  d.updatedAt = now;
+  getState().rike.days[rikeSelectedDate] = d;
+  saveState();
+  flashAutoSaved();
+  renderRikeChecklist('mit', d);
+  renderYesterdayPlanBanner(d);
+  toast(`已将 ${added} 条昨日计划加入今日主线`);
+}
+
+export function dismissYesterdayPlan() {
+  const d = getRikeDay(rikeSelectedDate);
+  const now = Date.now();
+  d.prevPlanDismissed = true;
+  d.fieldTs.prevPlanDismissed = now;
+  d.updatedAt = now;
+  getState().rike.days[rikeSelectedDate] = d;
+  saveState();
+  renderYesterdayPlanBanner(d);
 }
 
 export function startDueReviewFromRike() {
@@ -222,12 +329,14 @@ export function addRikeCheckItem(kind) {
     toast(meta.maxTip);
     return;
   }
+  const now = Date.now();
   list.push({
-    id: `${kind}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    id: `${kind}_${now}_${Math.random().toString(36).slice(2, 6)}`,
     text,
-    done: false
+    done: false,
+    updatedAt: now
   });
-  d.updatedAt = Date.now();
+  d.updatedAt = now;
   getState().rike.days[rikeSelectedDate] = d;
   input.value = '';
   saveState();
@@ -242,15 +351,18 @@ export function toggleRikeCheckItem(kind, itemId) {
   const list = d[meta.field] || [];
   const t = list.find((x) => x.id === itemId);
   if (!t) return;
+  const now = Date.now();
   t.done = !t.done;
+  t.updatedAt = now;
 
   if (list.length > 0 && list.every((x) => x.done)) {
     d[meta.chkField] = true;
+    d.fieldTs[meta.chkField] = now;
     const chkEl = document.getElementById(meta.chkId);
     if (chkEl) chkEl.checked = true;
     document.getElementById(meta.cardId)?.classList.add('done');
   }
-  d.updatedAt = Date.now();
+  d.updatedAt = now;
   getState().rike.days[rikeSelectedDate] = d;
   if (rikeDayCount(d) > 0 || d.premise) markDateActive(rikeSelectedDate);
 
@@ -271,13 +383,37 @@ export function toggleRikeCheckItem(kind, itemId) {
 export function deleteRikeCheckItem(kind, itemId) {
   const meta = CHECKLIST_META[kind];
   if (!meta) return;
-  const d = getRikeDay(rikeSelectedDate);
-  d[meta.field] = (d[meta.field] || []).filter((x) => x.id !== itemId);
+  const targetDate = rikeSelectedDate;
+  const d = getRikeDay(targetDate);
+  const list = d[meta.field] || [];
+  const pos = list.findIndex((x) => x.id === itemId);
+  if (pos === -1) return;
+  const removed = JSON.parse(JSON.stringify(list[pos]));
+  list.splice(pos, 1);
+  markDeletedId(itemId);
   d.updatedAt = Date.now();
-  getState().rike.days[rikeSelectedDate] = d;
+  getState().rike.days[targetDate] = d;
   saveState();
   flashAutoSaved();
   renderRikeChecklist(kind, d);
+  toast(`已删除「${removed.text.slice(0, 18)}${removed.text.length > 18 ? '…' : ''}」`, {
+    actionLabel: '撤销',
+    onAction: () => {
+      unmarkDeletedId(removed.id);
+      const td = getRikeDay(targetDate);
+      const curList = td[meta.field] || [];
+      if (!curList.some((x) => x.id === removed.id)) {
+        removed.updatedAt = Date.now();
+        curList.splice(Math.min(pos, curList.length), 0, removed);
+        td[meta.field] = curList;
+        td.updatedAt = Date.now();
+        getState().rike.days[targetDate] = td;
+        saveState();
+        if (rikeSelectedDate === targetDate) renderRikeChecklist(kind, td);
+        toast('已恢复该子项');
+      }
+    }
+  });
 }
 
 // Backward-compatible MIT wrappers
@@ -304,7 +440,13 @@ export function rolloverUnfinishedTasks() {
   let added = 0;
   unfinished.forEach((t, idx) => {
     if (!existingTexts.has(t.text) && nextDay.tasks.length < 3) {
-      nextDay.tasks.push({ id: `mit_${Date.now()}_${idx}`, text: t.text, done: false });
+      const now = Date.now();
+      nextDay.tasks.push({
+        id: `mit_${now}_${idx}_${Math.random().toString(36).slice(2, 5)}`,
+        text: t.text,
+        done: false,
+        updatedAt: now
+      });
       existingTexts.add(t.text);
       added++;
     }
@@ -321,8 +463,10 @@ export function rolloverUnfinishedTasks() {
 
 export function toggleMinimalMode() {
   const d = getRikeDay(rikeSelectedDate);
+  const now = Date.now();
   d.minimalMode = !d.minimalMode;
-  d.updatedAt = Date.now();
+  d.fieldTs.minimalMode = now;
+  d.updatedAt = now;
   getState().rike.days[rikeSelectedDate] = d;
   if (d.minimalMode) markDateActive(rikeSelectedDate);
   saveState();
@@ -349,10 +493,13 @@ export function selectRikeDate(dStr) {
 export function saveRikeDay(showMsg) {
   const state = getState();
   const prev = getRikeDay(rikeSelectedDate);
+  const now = Date.now();
+  const nextFieldTs = Object.assign({}, prev.fieldTs || {});
   const obj = {
     premise: document.getElementById('rkPremiseChk').checked,
     premiseNote: document.getElementById('rkPremiseNote').value.trim(),
     minimalMode: !!prev.minimalMode,
+    prevPlanDismissed: !!prev.prevPlanDismissed,
     fitItems: prev.fitItems || [],
     readItems: prev.readItems || [],
     tasks: prev.tasks || [],
@@ -377,8 +524,17 @@ export function saveRikeDay(showMsg) {
     flaw: document.getElementById('rkFlaw').value.trim(),
     thanks: document.getElementById('rkThanks').value.trim(),
     tomorrow: document.getElementById('rkTomorrow').value.trim(),
-    updatedAt: Date.now()
+    fieldTs: nextFieldTs,
+    updatedAt: now
   };
+  [
+    'premise', 'premiseNote', 'c1', 'sleepTime', 'wakeTime', 'n1',
+    'c2', 'n2', 'c3', 'n3', 'c4', 'chantNum', 'n4', 'c5', 'n5',
+    'c6', 'n6', 'c7', 'status', 'gain', 'flaw', 'thanks', 'tomorrow'
+  ].forEach((k) => {
+    if (obj[k] !== prev[k]) nextFieldTs[k] = now;
+  });
+
   state.rike.days[rikeSelectedDate] = obj;
   if (rikeDayCount(obj) > 0 || obj.premise || obj.minimalMode) markDateActive(rikeSelectedDate);
 
@@ -684,4 +840,8 @@ export function initRikeListeners() {
       }
     });
   });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') checkMidnightRollover();
+  });
+  window.addEventListener('focus', () => checkMidnightRollover());
 }
