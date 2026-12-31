@@ -1,0 +1,11 @@
+# 仅跟踪公开网页前端文件；以下私人资料、备份、大文件与本地工具永不上传
+*.pdf
+*.zip
+*.md
+data.json
+*备份*.json
+scripts/
+启动本地预览.bat
+一键发布更新.bat
+.DS_Store
+Thumbs.db
