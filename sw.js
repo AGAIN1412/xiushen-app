@@ -1,4 +1,4 @@
-const CACHE_NAME = 'xiushen-maoxuan-pwa-v10';
+const CACHE_NAME = 'xiushen-maoxuan-pwa-v11';
 const CORPUS_CACHE_NAME = 'xiushen-maoxuan-corpus-v1';
 const VALID_CACHES = [CACHE_NAME, CORPUS_CACHE_NAME];
 
@@ -40,11 +40,35 @@ const CORPUS_ASSETS = [
   './data/maoxuan_corpus_387.json.gz'
 ];
 
+async function precacheFresh(cacheName, urls) {
+  const cache = await caches.open(cacheName);
+  await Promise.all(
+    urls.map(async (url) => {
+      const req = new Request(url, { cache: 'reload' });
+      const resp = await fetch(req);
+      if (!resp || !resp.ok) {
+        throw new Error(`Failed to precache ${url}: ${resp ? resp.status : 'network'}`);
+      }
+      await cache.put(url, resp);
+    })
+  );
+}
+
 self.addEventListener('install', (event) => {
   event.waitUntil(
     Promise.all([
-      caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL)),
-      caches.open(CORPUS_CACHE_NAME).then((cache) => cache.addAll(CORPUS_ASSETS))
+      precacheFresh(CACHE_NAME, APP_SHELL),
+      caches.open(CORPUS_CACHE_NAME).then((cache) =>
+        Promise.all(
+          CORPUS_ASSETS.map(async (url) => {
+            const existing = await cache.match(url);
+            if (!existing) {
+              const resp = await fetch(url);
+              if (resp && resp.ok) await cache.put(url, resp);
+            }
+          })
+        )
+      )
     ]).then(() => self.skipWaiting())
   );
 });
@@ -76,7 +100,7 @@ self.addEventListener('fetch', (event) => {
   if (url.pathname.endsWith('/data/maoxuan_corpus_387.json.gz')) {
     event.respondWith(
       caches.open(CORPUS_CACHE_NAME).then((cache) =>
-        cache.match(req).then((cached) => {
+        cache.match(req, { ignoreSearch: true }).then((cached) => {
           if (cached) return cached;
           return fetch(req).then((resp) => {
             if (resp && resp.status === 200) {
@@ -90,18 +114,21 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // App shell (HTML/CSS/JS/icons/manifest): Network-First with offline cache fallback
+  // App shell (HTML/CSS/JS/icons/manifest):
+  // Network-First with conditional HTTP revalidation (cache: 'no-cache') so GitHub Pages'
+  // 10-minute max-age never serves stale CSS/JS mixed with fresh HTML, plus offline cache fallback.
   event.respondWith(
-    fetch(req)
+    fetch(req.url, { cache: 'no-cache', credentials: 'same-origin' })
       .then((resp) => {
         if (resp && resp.status === 200) {
           const clone = resp.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(req, clone));
+          const cleanUrl = url.origin + url.pathname;
+          caches.open(CACHE_NAME).then((cache) => cache.put(cleanUrl, clone));
         }
         return resp;
       })
       .catch(() =>
-        caches.match(req).then((cached) => {
+        caches.match(req, { ignoreSearch: true }).then((cached) => {
           if (cached) return cached;
           if (req.mode === 'navigate') {
             return caches.match('./index.html');

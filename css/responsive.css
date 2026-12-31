@@ -80,9 +80,11 @@
   .topbar { height: 52px; }
   .topbar-inner { padding: 0 10px; gap: 6px; }
   .top-nav { display: none; }
+  .top-right { gap: 5px; }
   .hide-xs { display: none !important; }
   .brand-icon { width: 32px; height: 32px; }
   .brand-title { font-size: 14.5px; overflow: hidden; text-overflow: ellipsis; }
+  .sync-pill { padding: 3px 8px; font-size: 11px; gap: 4px; }
   .settings-lbl { display: none; }
   #btnSettings { padding: 5px 7px; }
 
@@ -98,6 +100,10 @@
 
   .article-canvas.mode-margin .para-wrap:not(.is-heading) {
     grid-template-columns: 1fr;
+    padding: 4px 2px;
+  }
+  .article-canvas.mode-margin .para-main {
+    padding-right: 0;
   }
 
   /* Bottom Native-like Tab Bar */
@@ -155,8 +161,9 @@
   .reader-scroll { padding: 14px 14px 136px; }
   .para-wrap { padding: 4px 2px; }
   .para-act { display: none !important; }
-  /* Hide margin-mode option on mobile (since mobile renders bubble/below) & make toolbar compact single-row scrollable */
-  #noteModeSeg button[data-nm="margin"] { display: none; }
+  /* Hide margin-mode & duplicate sentence button on mobile (sentence picker is in bottom dock) */
+  #noteModeSeg button[data-nm="margin"],
+  #btnSentenceMode { display: none; }
   .reader-toolbar {
     padding: 6px 10px;
     gap: 6px;
@@ -179,4 +186,11 @@
     padding: 7px 8px;
   }
   .sel-toolbar.touch-dock .sel-btn { padding: 6px 9px; font-size: 12.5px; }
+}
+
+@media (max-width: 520px) {
+  .brand { gap: 7px; }
+  .brand-icon { width: 30px; height: 30px; }
+  .brand-title { font-size: 15.5px; }
+  .brand-title-ext { display: none; }
 }
