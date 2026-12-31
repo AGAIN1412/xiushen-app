@@ -3,6 +3,16 @@ export const LEGACY_KEY = 'maoxuan_full_state_v1';
 export const GH_CFG_KEY = 'maoxuan_gh_sync_cfg_v1';
 export const CORPUS_URL = './data/maoxuan_corpus_387.json.gz';
 
+export const SRS_INTERVALS = [1, 3, 7, 15, 30, 60];
+
+export const RIKE_ITEM_LABELS = ['早睡', '健身', '读书', '持诵', '行善', '奋斗', '反省'];
+
+export const THEMES = [
+  { id: 'paper', label: '温润纸感', icon: 'sun', metaColor: '#FCF9F3', swatch: '#FCF9F3' },
+  { id: 'sage', label: '护眼松烟', icon: 'leaf', metaColor: '#F1F6F3', swatch: '#E5EEE8' },
+  { id: 'dark', label: '深夜墨黑', icon: 'moon', metaColor: '#1A1E1D', swatch: '#1F2423' }
+];
+
 export const STRICT_ROLE =
   '【角色要求】请你保持尖锐、务实、不客套、不唱高调。如果我的理解或复盘停留在表面口号或自欺欺人，请直接指出。\n\n';
 

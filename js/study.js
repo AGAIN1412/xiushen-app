@@ -1,9 +1,12 @@
 import { VOLUME_LIST } from './constants.js';
+import { icon } from './icons.js';
 import { todayStr, esc, openModal, closeModal, toast } from './utils.js';
+import { showConfirm, showPrompt } from './dialog.js';
 import {
   getState,
   saveState,
   markDeletedId,
+  unmarkDeletedId,
   getCorpus,
   getCorpusMap,
   inferType,
@@ -25,6 +28,10 @@ import { openSwitchBrainModal } from './ai.js';
 let activeSelection = null;
 let pendingQuote = null;
 let selDebounceTimer = null;
+let scrollSaveTimer = null;
+let sentenceMode = false;
+let focusMode = false;
+let sentencePickerState = null;
 
 let tTotal = 900;
 let tLeft = 900;
@@ -32,7 +39,28 @@ let tId = null;
 
 const isTouchDevice = () => 'ontouchstart' in window || navigator.maxTouchPoints > 0;
 
-// ==================== MOBILE DRAWERS & LAYOUT ====================
+// ==================== FOCUS MODE, DRAWERS & LAYOUT ====================
+export function isFocusMode() {
+  return focusMode;
+}
+
+export function toggleFocusMode(forceVal) {
+  const next = typeof forceVal === 'boolean' ? forceVal : !focusMode;
+  focusMode = next;
+  document.body.classList.toggle('focus-reading', focusMode);
+  const btn = document.getElementById('btnFocusMode');
+  if (btn) {
+    btn.classList.toggle('active-toggle', focusMode);
+    btn.innerHTML = focusMode
+      ? `${icon('minimize', 'ic-sm')}<span>退出专注 (Esc)</span>`
+      : `${icon('maximize', 'ic-sm')}<span>专注</span>`;
+  }
+  if (focusMode) {
+    closeMobileDrawers();
+    toast('已进入专注阅读模式（按 Esc 或 F 退出）', { duration: 1800 });
+  }
+}
+
 export function openMobileDrawer(side) {
   closeMobileDrawers();
   const el = document.getElementById(side === 'left' ? 'paneLeft' : 'paneRight');
@@ -50,20 +78,57 @@ export function toggleSidebar() {
   const state = getState();
   state.sidebarCollapsed = !state.sidebarCollapsed;
   applyFontAndSidebar();
-  saveState();
+  saveState(true);
 }
 
 export function adjustFont(delta) {
   const state = getState();
   state.fontSize = Math.max(14, Math.min(23, (state.fontSize || 17) + delta));
   applyFontAndSidebar();
-  saveState();
+  saveState(true);
 }
 
 export function applyFontAndSidebar() {
   const state = getState();
   document.documentElement.style.setProperty('--reader-fs', (state.fontSize || 17) + 'px');
-  document.getElementById('workspaceGrid')?.classList.toggle('sidebar-collapsed', !!state.sidebarCollapsed);
+  document
+    .getElementById('workspaceGrid')
+    ?.classList.toggle('sidebar-collapsed', !!state.sidebarCollapsed);
+}
+
+// ==================== READING PROGRESS & SCROLL MEMORY ====================
+export function updateReadProgress() {
+  const scroller = document.getElementById('readerScroll');
+  const bar = document.getElementById('readProgressBar');
+  if (!scroller || !bar) return;
+  const maxScroll = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+  const ratio = maxScroll > 0 ? Math.min(1, Math.max(0, scroller.scrollTop / maxScroll)) : 0;
+  bar.style.width = `${(ratio * 100).toFixed(1)}%`;
+
+  const art = curArt();
+  if (!art) return;
+  clearTimeout(scrollSaveTimer);
+  scrollSaveTimer = setTimeout(() => {
+    const state = getState();
+    if (!state.readPositions || typeof state.readPositions !== 'object') {
+      state.readPositions = {};
+    }
+    state.readPositions[art.id] = Number(ratio.toFixed(4));
+    saveState(true);
+  }, 350);
+}
+
+export function restoreReadPosition(artId) {
+  const scroller = document.getElementById('readerScroll');
+  if (!scroller) return;
+  const state = getState();
+  const saved = Number((state.readPositions || {})[artId] || 0);
+  requestAnimationFrame(() => {
+    const maxScroll = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+    scroller.scrollTop = saved > 0.01 && maxScroll > 0 ? Math.round(saved * maxScroll) : 0;
+    const bar = document.getElementById('readProgressBar');
+    if (bar) bar.style.width = `${(Math.min(1, saved) * 100).toFixed(1)}%`;
+  });
 }
 
 // ==================== CATALOG & CUSTOM CATEGORIES ====================
@@ -79,7 +144,7 @@ export function buildVolChips() {
 
 export function setCatalogMode(mode) {
   getState().catalogMode = mode;
-  saveState();
+  saveState(true);
   renderCatalogHeaderState();
   renderCatalog();
 }
@@ -95,7 +160,7 @@ export function renderCatalogHeaderState() {
 export function setVolFilter(v) {
   getState().volFilter = v;
   buildVolChips();
-  saveState();
+  saveState(true);
   renderCatalog();
 }
 
@@ -113,14 +178,19 @@ export function renderCatalog() {
     const cnt = sealedCount(a.id);
     const annos = totalAnnoCount(a.id);
     const n = state.notes[a.id];
-    const badge = cnt > 0 ? '⭕'.repeat(Math.min(cnt, 3)) : n && n.status === 'reading' ? '✏️' : '';
+    const badge =
+      cnt > 0
+        ? `${cnt}圈`
+        : n && n.status === 'reading'
+          ? '在读'
+          : '';
     return `
       <div class="cat-item ${a.id === activeId ? 'active' : ''}" onclick="selectArticle('${a.id}')">
         <div style="min-width:0;">
           <div class="cat-item-title">${esc(a.t)}</div>
-          <div class="cat-item-sub">${esc(a.d ? a.d.slice(0, 5) : a.v)}${annos ? ' · 💬' + annos : ''}</div>
+          <div class="cat-item-sub">${esc(a.d ? a.d.slice(0, 5) : a.v)}${annos ? ` · ${annos}批` : ''}</div>
         </div>
-        <span class="cat-badges">${badge}</span>
+        ${badge ? `<span class="cat-badges">${badge}</span>` : ''}
       </div>
     `;
   };
@@ -148,7 +218,8 @@ export function renderCatalog() {
 
   if (state.catalogMode === 'custom') {
     const totalAssigned = new Set(state.categories.flatMap((c) => c.articleIds || [])).size;
-    document.getElementById('customCatSummary').textContent = `${state.categories.length} 个分类 · ${totalAssigned} 篇`;
+    document.getElementById('customCatSummary').textContent =
+      `${state.categories.length} 个分类 · ${totalAssigned} 篇`;
 
     let html = state.categories
       .map((cat) => {
@@ -157,7 +228,7 @@ export function renderCatalog() {
         <div class="cat-group-row">
           <span class="cat-group">${esc(cat.name)}（${arts.length}）</span>
         </div>
-        ${arts.length ? arts.map(renderItem).join('') : '<div class="muted" style="padding:4px 10px 8px; font-size:11.5px;">暂无文章，在「全七卷」打开任意篇点「🏷 归入分类」即可添加</div>'}
+        ${arts.length ? arts.map(renderItem).join('') : '<div class="muted" style="padding:4px 10px 8px; font-size:11.5px;">暂无文章，在「全七卷」打开任意篇点「归入分类」即可添加</div>'}
       `;
       })
       .join('');
@@ -169,12 +240,12 @@ export function renderCatalog() {
       .map((id) => corpusMap[id]);
     if (uncatTouched.length) {
       html +=
-        `<div class="cat-group-row"><span class="cat-group">📝 未分类 · 已批注/在读（${uncatTouched.length}）</span></div>` +
+        `<div class="cat-group-row"><span class="cat-group">未分类 · 已批注/在读（${uncatTouched.length}）</span></div>` +
         uncatTouched.map(renderItem).join('');
     }
     if (!state.categories.length && !uncatTouched.length) {
       html =
-        '<div class="muted" style="text-align:center; padding:22px;">还没有自定义分类，点上方「＋ 管理分类」创建你的第一个主题吧！</div>';
+        '<div class="muted" style="text-align:center; padding:22px;">还没有自定义分类，点上方「管理分类」创建主题书单</div>';
     }
     box.innerHTML = html;
   } else {
@@ -232,42 +303,75 @@ export function createCustomCat() {
     toast('请输入分类名称');
     return;
   }
-  getState().categories.push({ id: 'cat_' + Date.now(), name, articleIds: [] });
+  getState().categories.push({
+    id: 'cat_' + Date.now(),
+    name,
+    articleIds: [],
+    updatedAt: Date.now()
+  });
   document.getElementById('newCatName').value = '';
   saveState();
   renderCatMgrList();
   renderCatalog();
   renderReader();
-  toast(`📂 已新建分类「${name}」`);
+  toast(`已新建分类「${name}」`);
 }
 
-export function renameCustomCat(cid) {
+export async function renameCustomCat(cid) {
   const c = getState().categories.find((x) => x.id === cid);
   if (!c) return;
-  const nn = prompt('修改分类名称：', c.name);
+  const nn = await showPrompt({
+    title: '修改分类名称',
+    label: '新名称',
+    value: c.name,
+    confirmText: '保存'
+  });
   if (!nn || !nn.trim()) return;
   c.name = nn.trim();
+  c.updatedAt = Date.now();
   saveState();
   renderCatMgrList();
   renderCatalog();
   renderReader();
+  toast('分类名称已更新');
 }
 
-export function deleteCustomCat(cid) {
+export async function deleteCustomCat(cid) {
   const state = getState();
-  const c = state.categories.find((x) => x.id === cid);
-  if (!c || !confirm(`确定删除分类「${c.name}」吗？（不会删除文章里的任何批注笔记）`)) return;
-  state.categories = state.categories.filter((x) => x.id !== cid);
+  const idx = state.categories.findIndex((x) => x.id === cid);
+  if (idx === -1) return;
+  const c = state.categories[idx];
+  const ok = await showConfirm({
+    title: '删除自定义分类',
+    message: `确定删除分类「${c.name}」吗？\n不会删除文章里的任何划线和批注笔记。`,
+    confirmText: '删除分类',
+    danger: true
+  });
+  if (!ok) return;
+  const snapshot = JSON.parse(JSON.stringify(c));
+  state.categories.splice(idx, 1);
   markDeletedId(cid);
   saveState();
   renderCatMgrList();
   renderCatalog();
   renderReader();
+  toast(`已删除分类「${snapshot.name}」`, {
+    actionLabel: '撤销',
+    onAction: () => {
+      unmarkDeletedId(snapshot.id);
+      getState().categories.splice(Math.min(idx, getState().categories.length), 0, snapshot);
+      saveState();
+      renderCatMgrList();
+      renderCatalog();
+      renderReader();
+      toast('已恢复分类');
+    }
+  });
 }
 
 export function openAssignCatModal() {
   const a = curArt();
-  document.getElementById('assignCatTitle').textContent = `🏷 为《${a.t}》设置分类`;
+  document.getElementById('assignCatTitle').textContent = `为《${a.t}》设置分类`;
   document.getElementById('quickNewCatName').value = '';
   renderAssignCatList();
   openModal('assignCatModal');
@@ -279,7 +383,7 @@ function renderAssignCatList() {
   const el = document.getElementById('assignCatList');
   if (!categories.length) {
     el.innerHTML =
-      '<div class="muted" style="text-align:center; padding:12px;">还没有分类，在下方输入名字即可新建并归入！</div>';
+      '<div class="muted" style="text-align:center; padding:12px;">还没有分类，在下方输入名字即可新建并归入。</div>';
     return;
   }
   el.innerHTML = categories
@@ -308,6 +412,7 @@ export function toggleArticleInCat(catId, isIn) {
   } else {
     c.articleIds = c.articleIds.filter((x) => x !== artId);
   }
+  c.updatedAt = Date.now();
   saveState();
   renderAssignCatList();
   renderCatalog();
@@ -320,24 +425,32 @@ export function quickCreateAndAssignCat() {
     toast('请输入新分类名');
     return;
   }
-  getState().categories.push({ id: 'cat_' + Date.now(), name, articleIds: [curArt().id] });
+  getState().categories.push({
+    id: 'cat_' + Date.now(),
+    name,
+    articleIds: [curArt().id],
+    updatedAt: Date.now()
+  });
   document.getElementById('quickNewCatName').value = '';
   saveState();
   renderAssignCatList();
   renderCatalog();
   renderReader();
-  toast(`✅ 已新建「${name}」并归入本文`);
+  toast(`已新建「${name}」并归入本文`);
 }
 
-export function selectArticle(id) {
+export async function selectArticle(id, skipConfirm = false) {
   const state = getState();
   const corpusMap = getCorpusMap();
   const cur = curArt();
   const cn = state.notes[cur.id];
-  if (id !== cur.id && cn && cn.status === 'reading') {
-    const ok = confirm(
-      `🔒 专一提醒：\n\n《${cur.t}》正在攻读中尚未封存。“一篇未毕，不换下篇”——确定先切去读《${corpusMap[id].t}》吗？`
-    );
+  if (!skipConfirm && id !== cur.id && cn && cn.status === 'reading') {
+    const ok = await showConfirm({
+      title: '专一攻读提醒',
+      message: `《${cur.t}》正在攻读中尚未封存。“一篇未毕，不换下篇”——确定先切换去读《${corpusMap[id].t}》吗？`,
+      confirmText: '切换篇目',
+      cancelText: '继续攻读本篇'
+    });
     if (!ok) return;
   }
   state.activeId = id;
@@ -348,12 +461,12 @@ export function selectArticle(id) {
   hideFnPopover();
   hideNotePopover();
   closeMobileDrawers();
-  saveState();
+  saveState(true);
   requestRenderAll();
-  document.getElementById('readerScroll').scrollTop = 0;
+  restoreReadPosition(id);
 }
 
-// ==================== CENTER READER RENDER ====================
+// ==================== PRECISION OFFSET HIGHLIGHTING & SENTENCE MODE ====================
 export function parseFootnoteMap(notesArr) {
   const map = {};
   (notesArr || []).forEach((line) => {
@@ -373,15 +486,35 @@ export function parseFootnoteMap(notesArr) {
 function formatTextWithHighlightsAndFootnotes(rawText, paraHighlights) {
   const len = rawText.length;
   const marks = new Array(len).fill(null);
-  (paraHighlights || []).forEach((h) => {
+  // Render older items first so newer/shorter items sit cleanly on top
+  const ordered = (paraHighlights || []).slice().reverse();
+  ordered.forEach((h) => {
     if (!h.quote || !h.color || h.color === 'none') return;
-    const idx = rawText.indexOf(h.quote);
-    if (idx !== -1) {
-      for (let i = idx; i < idx + h.quote.length && i < len; i++) {
+    let start = -1;
+    let end = -1;
+    if (
+      typeof h.startOffset === 'number' &&
+      typeof h.endOffset === 'number' &&
+      h.startOffset >= 0 &&
+      h.endOffset <= len &&
+      rawText.slice(h.startOffset, h.endOffset) === h.quote
+    ) {
+      start = h.startOffset;
+      end = h.endOffset;
+    } else {
+      const idx = rawText.indexOf(h.quote);
+      if (idx !== -1) {
+        start = idx;
+        end = idx + h.quote.length;
+      }
+    }
+    if (start !== -1 && end > start) {
+      for (let i = start; i < end; i++) {
         marks[i] = { color: h.color, id: h.id };
       }
     }
   });
+
   let html = '';
   let i = 0;
   while (i < len) {
@@ -390,7 +523,8 @@ function formatTextWithHighlightsAndFootnotes(rawText, paraHighlights) {
     while (j < len && marks[j]?.id === m?.id && marks[j]?.color === m?.color) j++;
     const escapedChunk = esc(rawText.slice(i, j)).replace(
       /〔(\d+)〕/g,
-      (_, num) => `<span class="fn-ref" data-fn="${num}" onclick="showFnPopover(event, '${num}')">${num}</span>`
+      (_, num) =>
+        `<span class="fn-ref" data-fn="${num}" onclick="showFnPopover(event, '${num}')">${num}</span>`
     );
     html += m
       ? `<mark class="hl hl-${m.color}" onclick="onMarkClick(event, '${m.id}')">${escapedChunk}</mark>`
@@ -400,6 +534,235 @@ function formatTextWithHighlightsAndFootnotes(rawText, paraHighlights) {
   return html;
 }
 
+function computeRawOffsetsFromSelection(paraTextEl, range, rawPara) {
+  try {
+    // Walk DOM inside paraTextEl to convert Range endpoints to rawPara string offsets
+    // (footnote spans `<span class="fn-ref">1</span>` correspond to `〔1〕` in rawPara)
+    let rawPos = 0;
+    let startOffset = -1;
+    let endOffset = -1;
+
+    const walk = (node) => {
+      if (node.nodeType === 1 && node.classList?.contains('fn-ref')) {
+        const fnRaw = `〔${node.dataset.fn || node.textContent}〕`;
+        if (node === range.startContainer || node.contains(range.startContainer)) {
+          if (startOffset === -1) startOffset = rawPos;
+        }
+        rawPos += fnRaw.length;
+        if (node === range.endContainer || node.contains(range.endContainer)) {
+          endOffset = rawPos;
+        }
+        return;
+      }
+      if (node.nodeType === 3) {
+        const txt = node.nodeValue || '';
+        if (node === range.startContainer) {
+          startOffset = rawPos + range.startOffset;
+        }
+        if (node === range.endContainer) {
+          endOffset = rawPos + range.endOffset;
+        }
+        rawPos += txt.length;
+        return;
+      }
+      for (let i = 0; i < node.childNodes.length; i++) {
+        if (node === range.startContainer && i === range.startOffset && startOffset === -1) {
+          startOffset = rawPos;
+        }
+        walk(node.childNodes[i]);
+        if (node === range.endContainer && i + 1 === range.endOffset) {
+          endOffset = rawPos;
+        }
+      }
+    };
+
+    walk(paraTextEl);
+    if (startOffset >= 0 && endOffset > startOffset && endOffset <= rawPara.length) {
+      const exact = rawPara.slice(startOffset, endOffset).trim();
+      if (exact.length >= 2) {
+        const trimLead = rawPara.slice(startOffset, endOffset).indexOf(exact);
+        const s = startOffset + trimLead;
+        return { text: exact, startOffset: s, endOffset: s + exact.length };
+      }
+    }
+  } catch {}
+  return null;
+}
+
+export function toggleSentenceMode(forceVal) {
+  sentenceMode = typeof forceVal === 'boolean' ? forceVal : !sentenceMode;
+  document.getElementById('articleCanvas')?.classList.toggle('sentence-mode', sentenceMode);
+  document.getElementById('btnSentenceMode')?.classList.toggle('active-toggle', sentenceMode);
+  document.getElementById('mobSentenceBtn')?.classList.toggle('active-toggle', sentenceMode);
+  if (sentenceMode) {
+    hideSelToolbar();
+    toast('已开启逐句勾选模式：轻点任意段落即可选句高亮');
+  } else {
+    toast('已关闭逐句勾选模式');
+  }
+}
+
+export function splitParagraphSentences(cleanText) {
+  const regex = /[^。！？；?!;]+[。！？；?!;]*(?:[”’」』）)]|〔\d+〕)*/g;
+  const result = [];
+  let match;
+  while ((match = regex.exec(cleanText)) !== null) {
+    const raw = match[0];
+    const trimmed = raw.trim();
+    if (!trimmed) continue;
+    const lead = raw.indexOf(trimmed);
+    const startOffset = match.index + lead;
+    result.push({
+      text: trimmed,
+      startOffset,
+      endOffset: startOffset + trimmed.length
+    });
+  }
+  if (!result.length && cleanText.trim()) {
+    result.push({ text: cleanText.trim(), startOffset: 0, endOffset: cleanText.trim().length });
+  }
+  return result;
+}
+
+export function onParagraphClick(ev, paraIdx) {
+  if (!sentenceMode) return;
+  if (ev.target.closest('button, .fn-ref, mark.hl, .margin-col, .inline-notes')) return;
+  openSentencePicker(paraIdx);
+}
+
+export function openSentencePicker(paraIdx) {
+  const raw = curArt().b[paraIdx].replace(/^(## |> )/, '');
+  const sentences = splitParagraphSentences(raw);
+  sentencePickerState = {
+    paraIdx,
+    raw,
+    sentences,
+    selected: new Set(sentences.length === 1 ? [0] : [])
+  };
+  document.getElementById('sentenceModalTitle').textContent = `第 ${paraIdx + 1} 段 · 逐句勾选高亮`;
+  document.getElementById('sentNoteInput').value = '';
+  document.getElementById('sentColorSelect').value = 'red';
+  renderSentencePickerList();
+  openModal('sentenceModal');
+}
+
+function renderSentencePickerList() {
+  if (!sentencePickerState) return;
+  const box = document.getElementById('sentenceListBox');
+  box.innerHTML = sentencePickerState.sentences
+    .map(
+      (s, i) => `
+      <button type="button" class="sent-chip ${sentencePickerState.selected.has(i) ? 'selected' : ''}" onclick="toggleSentenceSelection(${i})">
+        ${esc(s.text)}
+      </button>
+    `
+    )
+    .join('');
+}
+
+export function toggleSentenceSelection(idx) {
+  if (!sentencePickerState) return;
+  if (sentencePickerState.selected.has(idx)) sentencePickerState.selected.delete(idx);
+  else sentencePickerState.selected.add(idx);
+  renderSentencePickerList();
+}
+
+export function confirmSentenceHighlight() {
+  if (!sentencePickerState) return;
+  const pickedIdxs = Array.from(sentencePickerState.selected).sort((a, b) => a - b);
+  const noteText = document.getElementById('sentNoteInput').value.trim();
+  const color = document.getElementById('sentColorSelect').value;
+
+  if (!pickedIdxs.length && !noteText) {
+    toast('请至少轻点选择 1 个句子，或写下批注内容');
+    return;
+  }
+
+  const n = curNote();
+  const r = curRound();
+  const now = new Date();
+  const timeStr = `${todayStr().slice(5)} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+  const baseTs = Date.now();
+
+  if (!pickedIdxs.length) {
+    r.items.unshift({
+      id: 'an_' + baseTs,
+      time: timeStr,
+      date: todayStr(),
+      updatedAt: baseTs,
+      paraIdx: sentencePickerState.paraIdx,
+      quote: '',
+      color,
+      text: noteText
+    });
+  } else {
+    // Group contiguous selected sentences into clean spans
+    const groups = [];
+    let curGroup = [pickedIdxs[0]];
+    for (let i = 1; i < pickedIdxs.length; i++) {
+      if (pickedIdxs[i] === pickedIdxs[i - 1] + 1) {
+        curGroup.push(pickedIdxs[i]);
+      } else {
+        groups.push(curGroup);
+        curGroup = [pickedIdxs[i]];
+      }
+    }
+    groups.push(curGroup);
+
+    groups.forEach((g, gi) => {
+      const first = sentencePickerState.sentences[g[0]];
+      const last = sentencePickerState.sentences[g[g.length - 1]];
+      const quote = sentencePickerState.raw.slice(first.startOffset, last.endOffset);
+      const ts = baseTs + gi;
+      r.items.unshift({
+        id: 'an_' + ts,
+        time: timeStr,
+        date: todayStr(),
+        updatedAt: ts,
+        paraIdx: sentencePickerState.paraIdx,
+        quote,
+        startOffset: first.startOffset,
+        endOffset: last.endOffset,
+        color,
+        text: gi === 0 ? noteText : ''
+      });
+    });
+  }
+
+  n.updatedAt = Date.now();
+  if (n.status === 'todo') n.status = 'reading';
+  markDateActive();
+  closeModal('sentenceModal');
+  sentencePickerState = null;
+  saveState();
+  requestRenderAll();
+  toast('已保存逐句高亮与批注');
+}
+
+function getAdjacentArticles(artId) {
+  const state = getState();
+  const corpus = getCorpus();
+  const corpusMap = getCorpusMap();
+  let list = [];
+  if (state.catalogMode === 'custom') {
+    const cat = state.categories.find((c) => (c.articleIds || []).includes(artId));
+    if (cat) {
+      list = (cat.articleIds || []).map((id) => corpusMap[id]).filter(Boolean);
+    }
+  } else if (state.volFilter && state.volFilter !== '全部') {
+    list = corpus.filter((a) => a.v === state.volFilter);
+  }
+  if (!list.length || !list.some((a) => a.id === artId)) {
+    list = corpus;
+  }
+  const idx = list.findIndex((a) => a.id === artId);
+  return {
+    prevArt: idx > 0 ? list[idx - 1] : null,
+    nextArt: idx >= 0 && idx < list.length - 1 ? list[idx + 1] : null
+  };
+}
+
+// ==================== READER RENDERING ====================
 function renderColorDots(itemId, curColor, popParaIdx) {
   const cur = curColor || 'none';
   const opts = [
@@ -442,23 +805,23 @@ export function changeNoteColor(id, newColor, popParaIdx) {
     refreshNotePopoverContent(popParaIdx);
   }
   const names = {
-    red: '🔴 要害',
-    blue: '🔵 质疑',
-    yellow: '🟡 联想',
-    none: '⚪ 取消高亮（保留批注）'
+    red: '要害（红）',
+    blue: '质疑（蓝）',
+    yellow: '联想（黄）',
+    none: '取消高亮（保留批注）'
   };
-  toast(`🎨 已更换颜色为：${names[newColor] || newColor}`);
+  toast(`已更换颜色：${names[newColor] || newColor}`);
 }
 
 export function setNoteDisplayMode(mode) {
   getState().noteDisplayMode = mode;
-  saveState();
+  saveState(true);
   hideNotePopover();
   renderReader();
   const tips = {
-    bubble: '🫧 气泡模式：正文纯净连贯，点击段右 💬 徽标或高亮文字原地弹出批注',
-    margin: '📑 旁批模式：仿古籍/Docs 边栏左右对照（可随时在旁批卡片直接点圆点换色）',
-    below: '⬇️ 段下模式：批注直接展开在对应段落下方'
+    bubble: '气泡模式：正文纯净连贯，点击段右徽标或高亮文字原地查看',
+    margin: '旁批模式：仿古籍/Docs 边栏左右对照',
+    below: '段下模式：批注直接展开在对应段落下方'
   };
   toast(tips[mode] || '已切换批注显示方式');
 }
@@ -488,7 +851,7 @@ export function renderReader() {
   if (headings.length > 0) {
     sj.style.display = 'inline-block';
     sj.innerHTML =
-      `<option value="">📑 章节跳转（${headings.length} 节）</option>` +
+      `<option value="">章节跳转（${headings.length} 节）</option>` +
       headings.map((h) => `<option value="p-${h.idx}">${esc(h.text.slice(0, 24))}</option>`).join('');
   } else {
     sj.style.display = 'none';
@@ -519,8 +882,11 @@ export function renderReader() {
 
   const canvas = document.getElementById('articleCanvas');
   canvas.classList.toggle('mode-margin', mode === 'margin');
+  canvas.classList.toggle('sentence-mode', sentenceMode);
   const paneCenter = document.querySelector('.pane-center');
   if (paneCenter) paneCenter.classList.toggle('mode-margin', mode === 'margin');
+
+  const rdDot = (rIdx) => `<span class="rd-dot ${rIdx === 0 ? 'r1' : rIdx === 1 ? 'r2' : 'r3'}"></span>`;
 
   const bodyHtml = a.b
     .map((raw, idx) => {
@@ -543,13 +909,12 @@ export function renderReader() {
 
       const hasRed = pNotes.some((x) => x.color === 'red');
       const showBubbleBadge = mode === 'bubble' && pNotes.length > 0;
-      const bubbleBtnHtml = showBubbleBadge
-        ? `<button class="para-note-badge ${hasRed ? 'has-red' : ''}" title="查看本段 ${pNotes.length} 条划线/批注" onclick="showNotePopover(event, ${idx})">💬${pNotes.length}</button>`
+      const inlineBubbleHtml = showBubbleBadge
+        ? `<button type="button" class="para-note-inline ${hasRed ? 'has-red' : ''}" title="查看本段 ${pNotes.length} 条划线/批注" onclick="showNotePopover(event, ${idx})">${icon('message', 'ic-sm')}<span>${pNotes.length}</span></button>`
         : '';
 
-      const actHtml = `<div class="para-act ${showBubbleBadge ? 'has-notes' : ''}">
-      ${bubbleBtnHtml}
-      <button class="para-act-btn" title="给这一段写眉批" onclick="annotateParagraph(${idx})">✍️</button>
+      const actHtml = `<div class="para-act">
+      <button class="para-act-btn" title="给这一段写眉批" onclick="annotateParagraph(${idx})">${icon('pen', 'ic-sm')}</button>
     </div>`;
 
       if (mode === 'margin') {
@@ -558,10 +923,9 @@ export function renderReader() {
               .map((it) => {
                 const cCls = 'c-' + (it.color || 'none');
                 const isHlOnly = !(it.text && it.text.trim());
-                const dot = it.rIdx === 0 ? '🟢' : it.rIdx === 1 ? '🔵' : '🟣';
                 return `<div class="margin-card ${cCls} ${isHlOnly ? 'hl-only' : ''}" onclick="focusNoteItem('${it.id}')">
               <div class="between" style="margin-bottom:4px; gap:4px;">
-                <span style="font-size:11px; color:var(--ink-3); font-weight:600;">${dot} 第${it.roundNum}读</span>
+                <span class="flex" style="font-size:11px; color:var(--ink-3); font-weight:600; gap:4px;">${rdDot(it.rIdx)}第${it.roundNum}读</span>
                 ${renderColorDots(it.id, it.color)}
               </div>
               ${it.quote ? `<div style="font-family:var(--serif); font-size:11.5px; color:var(--red-dark); margin-bottom:3px;">「${esc(it.quote.slice(0, 26))}${it.quote.length > 26 ? '…' : ''}」</div>` : ''}
@@ -576,7 +940,7 @@ export function renderReader() {
           : '<div class="margin-col"></div>';
 
         return `
-        <div class="para-wrap" id="p-${idx}" data-pidx="${idx}">
+        <div class="para-wrap" id="p-${idx}" data-pidx="${idx}" onclick="onParagraphClick(event, ${idx})">
           <div class="para-main">
             ${actHtml}
             <div class="${kindCls}" data-pidx="${idx}">${innerHtml}</div>
@@ -591,11 +955,10 @@ export function renderReader() {
           ? `<div class="inline-notes">${textNotes
               .map((it) => {
                 const cCls = 'c-' + (it.color || 'none');
-                const dot = it.rIdx === 0 ? '🟢' : it.rIdx === 1 ? '🔵' : '🟣';
                 return `<div class="inline-note ${cCls}">
             <div style="flex:1; min-width:0;">
               <div class="between" style="margin-bottom:3px;">
-                <span class="inline-note-quote" style="margin-bottom:0;">${it.quote ? `${dot} 第${it.roundNum}读 批「${esc(it.quote.slice(0, 32))}${it.quote.length > 32 ? '…' : ''}」` : `${dot} 第${it.roundNum}读 段落眉批`}</span>
+                <span class="inline-note-quote flex" style="margin-bottom:0; gap:4px;">${rdDot(it.rIdx)}${it.quote ? `第${it.roundNum}读 批「${esc(it.quote.slice(0, 32))}${it.quote.length > 32 ? '…' : ''}」` : `第${it.roundNum}读 段落眉批`}</span>
                 ${renderColorDots(it.id, it.color)}
               </div>
               <div>${esc(it.text)}</div>
@@ -610,9 +973,9 @@ export function renderReader() {
           : '';
 
       return `
-      <div class="para-wrap" id="p-${idx}" data-pidx="${idx}">
+      <div class="para-wrap" id="p-${idx}" data-pidx="${idx}" onclick="onParagraphClick(event, ${idx})">
         ${actHtml}
-        <div class="${kindCls}" data-pidx="${idx}">${innerHtml}</div>
+        <div class="${kindCls}" data-pidx="${idx}">${innerHtml}${inlineBubbleHtml}</div>
         ${inlineNotesHtml}
       </div>
     `;
@@ -623,13 +986,40 @@ export function renderReader() {
     a.n && a.n.length
       ? `<div class="endnotes-box">
         <details>
-          <summary>📖 原书文末注释（共 ${a.n.length} 条 · 正文中点击蓝色角标也可原地弹窗查看）</summary>
+          <summary>${icon('book', 'ic-sm')} 原书文末注释（共 ${a.n.length} 条 · 正文中点击蓝色角标也可原地弹窗查看）</summary>
           <div style="margin-top:10px;">${a.n.map((line) => `<div class="endnotes-item">${esc(line)}</div>`).join('')}</div>
         </details>
       </div>`
       : '';
 
+  const { prevArt, nextArt } = getAdjacentArticles(a.id);
+  const pagerHtml =
+    prevArt || nextArt
+      ? `<nav class="art-pager" aria-label="相邻篇目导航">
+        ${
+          prevArt
+            ? `<button type="button" class="art-pager-btn" onclick="selectArticle('${prevArt.id}')">
+              <span class="art-pager-dir">${icon('chevron-left', 'ic-sm')}上一篇</span>
+              <span class="art-pager-title">《${esc(prevArt.t)}》</span>
+            </button>`
+            : '<div></div>'
+        }
+        ${
+          nextArt
+            ? `<button type="button" class="art-pager-btn next" onclick="selectArticle('${nextArt.id}')">
+              <span class="art-pager-dir">下一篇${icon('chevron-right', 'ic-sm')}</span>
+              <span class="art-pager-title">《${esc(nextArt.t)}》</span>
+            </button>`
+            : '<div></div>'
+        }
+      </nav>`
+      : '';
+
   canvas.innerHTML = `
+    <div class="sentence-mode-hint">
+      <span>${icon('list-checks', 'ic-sm')} 逐句勾选模式已开启：轻点任意段落即可按句高亮写眉批，避免与系统复制菜单冲突</span>
+      <button class="btn btn-xs" onclick="toggleSentenceMode(false)">退出逐句</button>
+    </div>
     <div class="art-header">
       <h1 class="art-title">${esc(a.t)}${titleStar}</h1>
       ${a.d ? `<div class="art-date">（${esc(a.d)}）</div>` : ''}
@@ -642,6 +1032,7 @@ export function renderReader() {
     </div>
     ${bodyHtml}
     ${endnotesHtml}
+    ${pagerHtml}
   `;
 }
 
@@ -662,7 +1053,7 @@ export function refreshNotePopoverContent(paraIdx) {
     return false;
   }
 
-  document.getElementById('notePopTitle').textContent = `💬 第 ${paraIdx + 1} 段批注（${items.length} 条）`;
+  document.getElementById('notePopTitle').textContent = `第 ${paraIdx + 1} 段批注（${items.length} 条）`;
   document.getElementById('notePopAddBtn').onclick = () => {
     hideNotePopover();
     annotateParagraph(paraIdx);
@@ -726,7 +1117,7 @@ export function showFnPopover(ev, key) {
   }
   const pop = document.getElementById('fnPopover');
   document.getElementById('fnPopTitle').textContent =
-    key === '*' ? `📜 《${a.t}》原书题解` : `📖 原书注释 〔${key}〕`;
+    key === '*' ? `《${a.t}》原书题解` : `原书注释 〔${key}〕`;
   document.getElementById('fnPopBody').textContent = text;
   pop.classList.add('show');
   const rect = ev.target.getBoundingClientRect();
@@ -750,6 +1141,10 @@ export function onMarkClick(ev, id) {
 }
 
 function checkTextSelection() {
+  if (sentenceMode) {
+    hideSelToolbar();
+    return;
+  }
   const sel = window.getSelection();
   if (!sel || sel.isCollapsed) {
     hideSelToolbar();
@@ -769,16 +1164,36 @@ function checkTextSelection() {
 
   const paraIdx = parseInt(paraWrap.dataset.pidx, 10);
   const rawPara = curArt().b[paraIdx].replace(/^(## |> )/, '');
-  let cleanSel = txt.replace(/\n+/g, '');
-  if (!rawPara.includes(cleanSel)) cleanSel = cleanSel.replace(/\s+/g, '');
-  activeSelection = { paraIdx, text: cleanSel };
+  const paraTextEl = paraWrap.querySelector('.para-text, .para-quote, .para-heading');
+  const range = sel.getRangeAt(0);
+  const exactRange = paraTextEl ? computeRawOffsetsFromSelection(paraTextEl, range, rawPara) : null;
 
-  const rect = sel.getRangeAt(0).getBoundingClientRect();
+  if (exactRange) {
+    activeSelection = {
+      paraIdx,
+      text: exactRange.text,
+      startOffset: exactRange.startOffset,
+      endOffset: exactRange.endOffset
+    };
+  } else {
+    let cleanSel = txt.replace(/\n+/g, '');
+    if (!rawPara.includes(cleanSel)) cleanSel = cleanSel.replace(/\s+/g, '');
+    const idx = rawPara.indexOf(cleanSel);
+    activeSelection = {
+      paraIdx,
+      text: cleanSel,
+      startOffset: idx >= 0 ? idx : undefined,
+      endOffset: idx >= 0 ? idx + cleanSel.length : undefined
+    };
+  }
+
+  const rect = range.getBoundingClientRect();
   const bar = document.getElementById('selToolbar');
   const touchMode = isTouchDevice() && window.innerWidth <= 820;
   bar.classList.toggle('touch-dock', touchMode);
   if (!touchMode) {
-    bar.style.left = Math.max(175, Math.min(window.innerWidth - 175, rect.left + rect.width / 2)) + 'px';
+    bar.style.left =
+      Math.max(175, Math.min(window.innerWidth - 175, rect.left + rect.width / 2)) + 'px';
     bar.style.top = Math.max(70, rect.top) + 'px';
   }
   bar.classList.add('show');
@@ -795,7 +1210,7 @@ export function quickHighlight(color) {
   const now = new Date();
   const timeStr = `${todayStr().slice(5)} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
   const nowTs = Date.now();
-  r.items.unshift({
+  const item = {
     id: 'an_' + nowTs,
     time: timeStr,
     date: todayStr(),
@@ -804,7 +1219,12 @@ export function quickHighlight(color) {
     quote: activeSelection.text,
     color,
     text: ''
-  });
+  };
+  if (typeof activeSelection.startOffset === 'number') {
+    item.startOffset = activeSelection.startOffset;
+    item.endOffset = activeSelection.endOffset;
+  }
+  r.items.unshift(item);
   n.updatedAt = nowTs;
   if (n.status === 'todo') n.status = 'reading';
   markDateActive();
@@ -812,14 +1232,20 @@ export function quickHighlight(color) {
   hideSelToolbar();
   saveState();
   requestRenderAll();
-  toast({ red: '🔴 要害已划线', blue: '🔵 质疑已标记', yellow: '🟡 联想已标记' }[color] || '✅ 已划线');
+  toast({ red: '已标为要害', blue: '已标为质疑', yellow: '已标为联想' }[color] || '已划线');
 }
 
 export function highlightAndAnnotate() {
   if (!activeSelection) return;
-  setPendingQuote(activeSelection.paraIdx, activeSelection.text);
+  setPendingQuote(
+    activeSelection.paraIdx,
+    activeSelection.text,
+    activeSelection.startOffset,
+    activeSelection.endOffset
+  );
   window.getSelection().removeAllRanges();
   hideSelToolbar();
+  if (focusMode) toggleFocusMode(false);
   if (window.innerWidth <= 960) openMobileDrawer('right');
   setTimeout(() => {
     const box = document.getElementById('inNote');
@@ -831,17 +1257,19 @@ export function highlightAndAnnotate() {
 export function annotateParagraph(paraIdx) {
   const raw = curArt().b[paraIdx].replace(/^(## |> )/, '');
   setPendingQuote(paraIdx, '');
-  document.getElementById('pendingQuoteTxt').textContent = `📌 批注第 ${paraIdx + 1} 段：「${raw.slice(0, 26)}${raw.length > 26 ? '…' : ''}」`;
+  document.getElementById('pendingQuoteTxt').textContent =
+    `批注第 ${paraIdx + 1} 段：「${raw.slice(0, 26)}${raw.length > 26 ? '…' : ''}」`;
+  if (focusMode) toggleFocusMode(false);
   if (window.innerWidth <= 960) openMobileDrawer('right');
   setTimeout(() => document.getElementById('inNote').focus(), 120);
 }
 
-function setPendingQuote(paraIdx, quote) {
-  pendingQuote = { paraIdx, quote };
+function setPendingQuote(paraIdx, quote, startOffset, endOffset) {
+  pendingQuote = { paraIdx, quote, startOffset, endOffset };
   document.getElementById('pendingQuoteBar').style.display = 'flex';
   document.getElementById('pendingQuoteTxt').textContent = quote
-    ? `🖍 批注划线：「${quote.slice(0, 32)}${quote.length > 32 ? '…' : ''}」`
-    : `📌 关联第 ${paraIdx + 1} 段`;
+    ? `批注划线：「${quote.slice(0, 32)}${quote.length > 32 ? '…' : ''}」`
+    : `关联第 ${paraIdx + 1} 段`;
 }
 
 export function clearPendingQuote() {
@@ -868,15 +1296,32 @@ export function renderRightPane() {
   const rIdx = Math.min(state.activeRoundIdx, rounds.length - 1);
   const r = rounds[rIdx];
 
-  const dot = (i) => (i === 0 ? '🟢' : i === 1 ? '🔵' : '🟣');
   const cls = (i) => (i === 0 ? 'r1' : i === 1 ? 'r2' : 'r3');
+  const canDelRound = rounds.length > 1;
   document.getElementById('roundBar').innerHTML = rounds
     .map(
       (rd, i) => `
-    <button class="r-pill ${i === rIdx ? 'active ' + cls(i) : ''}" onclick="switchRound(${i})">${dot(i)} 第${rd.round}读${rd.sealed ? ' ⭕' : ''}</button>
+    <div class="r-pill-wrap ${i === rIdx ? 'active ' + cls(i) : ''}">
+      <button type="button" class="r-pill-main" title="第 ${rd.round} 读 · ${esc(rd.date || '')}" onclick="switchRound(${i})">
+        <span class="rd-dot ${cls(i)}"></span>第${rd.round}读${rd.sealed ? ' · 已圈' : ''}
+      </button>
+      ${
+        canDelRound
+          ? `<button type="button" class="r-pill-del" title="删除第 ${rd.round} 读" aria-label="删除第 ${rd.round} 读" onclick="event.stopPropagation(); deleteRound(${i})">${icon('x', 'ic-sm')}</button>`
+          : ''
+      }
+    </div>
   `
     )
     .join('');
+
+  const sealBtn = document.getElementById('btnSealArticle');
+  if (sealBtn) {
+    sealBtn.className = r.sealed ? 'btn btn-xs btn-soft' : 'btn btn-xs btn-green';
+    sealBtn.innerHTML = r.sealed
+      ? `${icon('rotate-ccw', 'ic-sm')}<span>已画圈 · 撤销</span>`
+      : `${icon('check-circle', 'ic-sm')}<span>封存画圈</span>`;
+  }
 
   const fnMap = parseFootnoteMap(a.n);
   document.getElementById('btnEditorial').style.display = fnMap['*'] ? 'inline-flex' : 'none';
@@ -894,7 +1339,7 @@ export function renderRightPane() {
   const feed = document.getElementById('anFeed');
   if (!r.items || !r.items.length) {
     feed.innerHTML =
-      '<div class="muted" style="text-align:center; padding:10px; background:var(--bg); border-radius:7px;">在左侧原文划选任意句子即可高亮或写眉批，也可直接随手记。</div>';
+      '<div class="muted" style="text-align:center; padding:10px; background:var(--bg); border-radius:7px;">划选原文即可高亮或写眉批，手机端也可点「逐句勾选」按句标记。</div>';
   } else {
     feed.innerHTML = r.items
       .map((it) => {
@@ -928,7 +1373,7 @@ export function renderRightPane() {
       .map(
         (pr, i) => `
       <div style="padding:8px; background:var(--bg); border-radius:7px; margin-bottom:6px; font-size:12px;">
-        <strong>${dot(i)} 第 ${pr.round} 读（${pr.date}）</strong>
+        <strong class="flex" style="gap:5px;"><span class="rd-dot ${cls(i)}"></span>第 ${pr.round} 读（${pr.date}）</strong>
         ${pr.guess ? `<div class="muted">先猜：${esc(pr.guess)}</div>` : ''}
         ${(pr.items || []).map((x) => `<div style="margin-top:3px;">• ${x.quote ? '「' + esc(x.quote.slice(0, 22)) + '」' : ''}${esc(x.text)}</div>`).join('')}
       </div>
@@ -941,7 +1386,7 @@ export function renderRightPane() {
 
   const beads = getBeadLines(a.id);
   document.getElementById('s3BeadInfo').textContent = beads.length
-    ? `🔗 已自动挂载 ${beads.length} 篇已读索引，发给 AI 时将自动带入原文划线并跨篇串珠`
+    ? `已自动挂载 ${beads.length} 篇已读索引，发给 AI 时将自动带入原文划线并跨篇串珠`
     : '封存首篇后，后续篇目将自动挂载已读索引供 AI 真实串珠';
   document.getElementById('s3Notes').value = r.groupNotes || '';
 
@@ -956,7 +1401,7 @@ export function renderRightPane() {
         .map(
           (p) => `
         <div style="padding:7px 9px; background:var(--bg); border-radius:6px; margin-bottom:5px; font-size:12px;">
-          <div class="between"><span class="badge b-green">${esc(p.date)} ${esc(p.result)}</span>
+          <div class="between"><span class="badge b-green">${esc(p.date)} · ${esc(p.result)}</span>
           <button class="btn btn-xs btn-ghost" onclick="deletePractice('${p.id}')">删</button></div>
           <div style="margin-top:3px;">${esc(p.event)}</div>
         </div>
@@ -1014,23 +1459,95 @@ export function toggleArticleType() {
 
 export function switchRound(idx) {
   getState().activeRoundIdx = idx;
-  saveState();
+  saveState(true);
   renderRightPane();
 }
 
 export function startNewRound() {
   const state = getState();
+  const artId = curArt().id;
   const n = curNote();
   const nextNum = n.rounds.length + 1;
+  unmarkDeletedId(`rd_${artId}_${nextNum}`);
   const nr = makeRound(nextNum);
   nr.bg = n.rounds[n.rounds.length - 1]?.bg || '';
+  nr.updatedAt = Date.now();
   n.rounds.push(nr);
   state.activeRoundIdx = n.rounds.length - 1;
   n.status = 'reading';
   n.updatedAt = Date.now();
   saveState();
   requestRenderAll();
-  toast(`⭕ 已开启《${curArt().t}》第 ${nextNum} 读！`);
+  toast(`已开启《${curArt().t}》第 ${nextNum} 读`);
+}
+
+export async function deleteRound(idx) {
+  const state = getState();
+  const artId = curArt().id;
+  const n = curNote();
+  if (!n.rounds || n.rounds.length <= 1) {
+    toast('至少保留 1 轮阅读记录');
+    return;
+  }
+  const target = n.rounds[idx];
+  if (!target) return;
+
+  const hasContent =
+    !!(target.guess && target.guess.trim()) ||
+    !!(target.groupNotes && target.groupNotes.trim()) ||
+    (target.items && target.items.length > 0) ||
+    !!target.sealed;
+
+  if (hasContent) {
+    const ok = await showConfirm({
+      title: `删除第 ${target.round} 读`,
+      message: `第 ${target.round} 读包含 ${(target.items || []).length} 条划线/批注或笔记内容，确定删除这一轮吗？（删除后 5 秒内可撤销）`,
+      confirmText: '删除该轮',
+      danger: true
+    });
+    if (!ok) return;
+  }
+
+  const prevRoundsSnap = JSON.parse(JSON.stringify(n.rounds));
+  const prevRoundIdx = state.activeRoundIdx;
+  const prevStatus = n.status;
+  const removedItemIds = (target.items || []).map((it) => it.id).filter(Boolean);
+  const lastOldRoundNum = n.rounds[n.rounds.length - 1].round;
+
+  n.rounds.splice(idx, 1);
+  // Keep round numbers clean 1..N and tombstone the dropped highest slot + removed items
+  n.rounds.forEach((rd, i) => {
+    rd.round = i + 1;
+    rd.updatedAt = Date.now();
+  });
+  markDeletedId(`rd_${artId}_${lastOldRoundNum}`);
+  removedItemIds.forEach((id) => markDeletedId(id));
+
+  state.activeRoundIdx = Math.max(0, Math.min(state.activeRoundIdx, n.rounds.length - 1));
+  const anySealed = n.rounds.some((rd) => rd.sealed);
+  const anyTouched = n.rounds.some(
+    (rd) => (rd.items && rd.items.length) || (rd.bg || '').trim() || (rd.guess || '').trim() || (rd.groupNotes || '').trim()
+  );
+  n.status = anySealed ? 'done' : anyTouched || (n.move || '').trim() ? 'reading' : 'todo';
+  n.updatedAt = Date.now();
+  saveState();
+  requestRenderAll();
+
+  toast(`已删除第 ${target.round} 读`, {
+    actionLabel: '撤销',
+    onAction: () => {
+      const targetNote = getArtNote(artId, true);
+      unmarkDeletedId(`rd_${artId}_${lastOldRoundNum}`);
+      removedItemIds.forEach((id) => unmarkDeletedId(id));
+      targetNote.rounds = prevRoundsSnap;
+      targetNote.status = prevStatus;
+      targetNote.updatedAt = Date.now();
+      getState().activeRoundIdx = Math.min(prevRoundIdx, targetNote.rounds.length - 1);
+      saveState();
+      requestRenderAll();
+      toast(`已恢复第 ${target.round} 读`);
+    }
+  });
 }
 
 export function fillEditorialNote() {
@@ -1045,7 +1562,7 @@ export function fillEditorialNote() {
   if (n.status === 'todo') n.status = 'reading';
   saveState();
   renderRightPane();
-  toast('📜 已一键填入原书题解');
+  toast('已一键填入原书题解');
 }
 
 export function submitNote() {
@@ -1060,7 +1577,7 @@ export function submitNote() {
   const now = new Date();
   const timeStr = `${todayStr().slice(5)} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
   const nowTs = Date.now();
-  r.items.unshift({
+  const item = {
     id: 'an_' + nowTs,
     time: timeStr,
     date: todayStr(),
@@ -1069,7 +1586,12 @@ export function submitNote() {
     quote: pendingQuote ? pendingQuote.quote : '',
     color: pendingQuote && color === 'none' ? 'red' : color,
     text
-  });
+  };
+  if (pendingQuote && typeof pendingQuote.startOffset === 'number') {
+    item.startOffset = pendingQuote.startOffset;
+    item.endOffset = pendingQuote.endOffset;
+  }
+  r.items.unshift(item);
   n.updatedAt = nowTs;
   if (n.status === 'todo') n.status = 'reading';
   markDateActive();
@@ -1077,10 +1599,10 @@ export function submitNote() {
   clearPendingQuote();
   saveState();
   requestRenderAll();
-  toast('✍️ 批注已留痕');
+  toast('批注已留痕');
 }
 
-export function editNoteText(id) {
+export async function editNoteText(id) {
   let target = null;
   for (const rd of curNote().rounds || []) {
     const found = (rd.items || []).find((x) => x.id === id);
@@ -1090,7 +1612,14 @@ export function editNoteText(id) {
     }
   }
   if (!target) return;
-  const nv = prompt('修改/补写眉批内容：', target.text || '');
+  const nv = await showPrompt({
+    title: '修改 / 补写眉批',
+    label: target.quote ? `原文：「${target.quote.slice(0, 42)}${target.quote.length > 42 ? '…' : ''}」` : '眉批内容',
+    value: target.text || '',
+    placeholder: '写下你的思考与现实联想…（Ctrl+Enter 保存）',
+    multiline: true,
+    confirmText: '保存修改'
+  });
   if (nv === null) return;
   const nowTs = Date.now();
   target.text = nv.trim();
@@ -1098,39 +1627,74 @@ export function editNoteText(id) {
   curNote().updatedAt = nowTs;
   saveState();
   requestRenderAll();
+  toast('批注已更新');
 }
 
 export function deleteNoteItem(id, rIdx) {
   const state = getState();
+  const artId = curArt().id;
   const n = curNote();
-  const rd = n.rounds[typeof rIdx === 'number' ? rIdx : state.activeRoundIdx];
+  const targetRIdx = typeof rIdx === 'number' ? rIdx : state.activeRoundIdx;
+  const rd = n.rounds[targetRIdx];
   if (!rd) return;
-  rd.items = rd.items.filter((x) => x.id !== id);
+  const pos = (rd.items || []).findIndex((x) => x.id === id);
+  if (pos === -1) return;
+  const removed = JSON.parse(JSON.stringify(rd.items[pos]));
+  rd.items.splice(pos, 1);
   markDeletedId(id);
   n.updatedAt = Date.now();
   saveState();
   requestRenderAll();
+  toast('已删除批注', {
+    actionLabel: '撤销',
+    onAction: () => {
+      const targetNote = getArtNote(artId, true);
+      const targetRd = targetNote.rounds[targetRIdx];
+      if (!targetRd) return;
+      unmarkDeletedId(removed.id);
+      targetRd.items.splice(Math.min(pos, targetRd.items.length), 0, removed);
+      targetNote.updatedAt = Date.now();
+      saveState();
+      requestRenderAll();
+      toast('已恢复批注');
+    }
+  });
 }
 
 export function sealCurrentArticle() {
   const state = getState();
   const n = curNote();
   const r = curRound();
+  const nowTs = Date.now();
+
+  if (r.sealed) {
+    r.sealed = false;
+    r.updatedAt = nowTs;
+    n.status = n.rounds.some((rd) => rd.sealed) ? 'done' : 'reading';
+    n.updatedAt = nowTs;
+    saveState();
+    requestRenderAll();
+    toast(`已撤销《${curArt().t}》第 ${r.round} 读画圈状态`);
+    return;
+  }
+
   if (!n.move.trim() || !n.triggerQ.trim()) {
     toast('封存前，请先填好「一句话招式」和「场景触发问句」');
     return;
   }
-  const wasSealed = r.sealed;
-  const nowTs = Date.now();
   r.sealed = true;
   r.updatedAt = nowTs;
   n.status = 'done';
+  if (!n.nextReviewDate) {
+    n.reviewLevel = Number(n.reviewLevel || 0);
+    n.nextReviewDate = todayStr();
+  }
   n.updatedAt = nowTs;
   markDateActive();
-  if (!wasSealed) state.doneSinceLastCluster = (state.doneSinceLastCluster || 0) + 1;
+  state.doneSinceLastCluster = (state.doneSinceLastCluster || 0) + 1;
   saveState();
   requestRenderAll();
-  toast(`🔴 《${curArt().t}》第 ${r.round} 读已封存画圈 (⭕)`);
+  toast(`《${curArt().t}》第 ${r.round} 读已封存画圈`);
 }
 
 export function addPractice() {
@@ -1147,16 +1711,32 @@ export function addPractice() {
   document.getElementById('pracEv').value = '';
   saveState();
   renderRightPane();
-  toast('🌱 已存入无字之书');
+  toast('已存入无字之书');
 }
 
 export function deletePractice(pid) {
+  const artId = curArt().id;
   const n = curNote();
-  n.practices = n.practices.filter((x) => x.id !== pid);
+  const pos = (n.practices || []).findIndex((x) => x.id === pid);
+  if (pos === -1) return;
+  const removed = JSON.parse(JSON.stringify(n.practices[pos]));
+  n.practices.splice(pos, 1);
   markDeletedId(pid);
   n.updatedAt = Date.now();
   saveState();
   renderRightPane();
+  toast('已删除实修记录', {
+    actionLabel: '撤销',
+    onAction: () => {
+      const targetNote = getArtNote(artId, true);
+      unmarkDeletedId(removed.id);
+      targetNote.practices.splice(Math.min(pos, targetNote.practices.length), 0, removed);
+      targetNote.updatedAt = Date.now();
+      saveState();
+      renderRightPane();
+      toast('已恢复实修记录');
+    }
+  });
 }
 
 // ==================== STUDY TIMER ====================
@@ -1167,7 +1747,8 @@ export function setTimer(sec, btn) {
   tLeft = sec;
   document.querySelectorAll('#timerModeSeg button').forEach((b) => b.classList.remove('active'));
   if (btn) btn.classList.add('active');
-  document.getElementById('tBtn').textContent = '▶';
+  const tBtn = document.getElementById('tBtn');
+  if (tBtn) tBtn.innerHTML = icon('play', 'ic-sm');
   updateClock();
 }
 
@@ -1182,19 +1763,19 @@ export function toggleTimer() {
   if (tId) {
     clearInterval(tId);
     tId = null;
-    btn.textContent = '▶';
+    btn.innerHTML = icon('play', 'ic-sm');
   } else {
     if (tLeft <= 0) tLeft = tTotal;
-    btn.textContent = '⏸';
+    btn.innerHTML = icon('pause', 'ic-sm');
     tId = setInterval(() => {
       tLeft--;
       updateClock();
       if (tLeft <= 0) {
         clearInterval(tId);
         tId = null;
-        btn.textContent = '▶';
+        btn.innerHTML = icon('play', 'ic-sm');
         playChime();
-        toast('🔔 本段保底攻读时间到！');
+        toast('本段保底攻读时间到！');
       }
     }, 1000);
   }
@@ -1204,7 +1785,8 @@ export function resetTimer() {
   clearInterval(tId);
   tId = null;
   tLeft = tTotal;
-  document.getElementById('tBtn').textContent = '▶';
+  const tBtn = document.getElementById('tBtn');
+  if (tBtn) tBtn.innerHTML = icon('play', 'ic-sm');
   updateClock();
 }
 
@@ -1231,13 +1813,18 @@ function playChime() {
 export function initStudyListeners() {
   document.addEventListener('click', (e) => {
     const pop = document.getElementById('fnPopover');
-    if (pop?.classList.contains('show') && !pop.contains(e.target) && !e.target.classList.contains('fn-ref')) {
+    if (
+      pop?.classList.contains('show') &&
+      !pop.contains(e.target) &&
+      !e.target.classList.contains('fn-ref')
+    ) {
       hideFnPopover();
     }
     const np = document.getElementById('notePopover');
     if (
       np?.classList.contains('show') &&
       !np.contains(e.target) &&
+      !e.target.closest('.para-note-inline') &&
       !e.target.closest('.para-note-badge') &&
       !e.target.closest('mark.hl')
     ) {
@@ -1248,6 +1835,7 @@ export function initStudyListeners() {
   const readerScroll = document.getElementById('readerScroll');
   readerScroll?.addEventListener('mouseup', () => setTimeout(checkTextSelection, 10));
   readerScroll?.addEventListener('touchend', () => setTimeout(checkTextSelection, 180));
+  readerScroll?.addEventListener('scroll', updateReadProgress, { passive: true });
 
   document.addEventListener('selectionchange', () => {
     if (getCurrentView() !== 'study') return;
@@ -1261,5 +1849,23 @@ export function initStudyListeners() {
 
   document.getElementById('inNote')?.addEventListener('keydown', (e) => {
     if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') submitNote();
+  });
+  document.getElementById('newCatName')?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      createCustomCat();
+    }
+  });
+  document.getElementById('quickNewCatName')?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      quickCreateAndAssignCat();
+    }
+  });
+  document.getElementById('pracEv')?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      addPractice();
+    }
   });
 }

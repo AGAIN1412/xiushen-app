@@ -1,11 +1,27 @@
-export function todayStr() {
-  return new Date().toISOString().slice(0, 10);
+import { THEMES } from './constants.js';
+import { icon } from './icons.js';
+
+function formatLocalDate(d) {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
 }
 
-export function offsetStr(n) {
-  const d = new Date();
+export function todayStr() {
+  return formatLocalDate(new Date());
+}
+
+export function offsetStr(n, baseDateStr) {
+  let d;
+  if (baseDateStr) {
+    const [y, m, day] = baseDateStr.split('-').map(Number);
+    d = new Date(y, m - 1, day);
+  } else {
+    d = new Date();
+  }
   d.setDate(d.getDate() + n);
-  return d.toISOString().slice(0, 10);
+  return formatLocalDate(d);
 }
 
 export function nowStamp() {
@@ -40,13 +56,33 @@ export function base64ToUtf8(b64) {
 }
 
 let toastTimer = null;
-export function toast(msg) {
+export function toast(msg, opts = {}) {
   const el = document.getElementById('toast');
   if (!el) return;
-  el.textContent = msg;
+  const { actionLabel, onAction, duration } = opts || {};
+  el.innerHTML = '';
+
+  const span = document.createElement('span');
+  span.textContent = msg;
+  el.appendChild(span);
+
+  if (actionLabel && typeof onAction === 'function') {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'toast-action';
+    btn.textContent = actionLabel;
+    btn.onclick = () => {
+      el.classList.remove('show');
+      clearTimeout(toastTimer);
+      onAction();
+    };
+    el.appendChild(btn);
+  }
+
   el.classList.add('show');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.remove('show'), 2400);
+  const wait = duration || (actionLabel ? 5200 : 2400);
+  toastTimer = setTimeout(() => el.classList.remove('show'), wait);
 }
 
 function fallbackCopy(t) {
@@ -56,7 +92,7 @@ function fallbackCopy(t) {
   ta.select();
   try {
     document.execCommand('copy');
-    toast('✅ 已复制到剪贴板');
+    toast('已复制到剪贴板');
   } catch {
     toast('请手动复制');
   }
@@ -67,7 +103,7 @@ export function copyText(t) {
   if (navigator.clipboard && navigator.clipboard.writeText) {
     navigator.clipboard
       .writeText(t)
-      .then(() => toast('✅ 已复制到剪贴板'))
+      .then(() => toast('已复制到剪贴板'))
       .catch(() => fallbackCopy(t));
   } else {
     fallbackCopy(t);
@@ -96,7 +132,26 @@ export function closeModal(id) {
 export function bindModalBackdrops() {
   document.querySelectorAll('.backdrop').forEach((b) => {
     b.addEventListener('click', (e) => {
-      if (e.target === b) b.classList.remove('open');
+      if (e.target === b && b.id !== 'sysDialogBackdrop') {
+        b.classList.remove('open');
+      }
     });
   });
+}
+
+export function applyTheme(themeId) {
+  const valid = THEMES.find((t) => t.id === themeId) || THEMES[0];
+  document.documentElement.dataset.theme = valid.id;
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute('content', valid.metaColor);
+
+  const btn = document.getElementById('btnThemeCycle');
+  if (btn) {
+    btn.innerHTML = icon(valid.icon);
+    btn.title = `当前主题：${valid.label}（点击切换）`;
+  }
+  document.querySelectorAll('.theme-swatch').forEach((sw) => {
+    sw.classList.toggle('active', sw.dataset.themeVal === valid.id);
+  });
+  return valid;
 }

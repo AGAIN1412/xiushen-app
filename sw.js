@@ -1,4 +1,4 @@
-const CACHE_NAME = 'xiushen-maoxuan-pwa-v7';
+const CACHE_NAME = 'xiushen-maoxuan-pwa-v10';
 const CORPUS_CACHE_NAME = 'xiushen-maoxuan-corpus-v1';
 const VALID_CACHES = [CACHE_NAME, CORPUS_CACHE_NAME];
 
@@ -14,23 +14,26 @@ const APP_SHELL = [
   './assets/icons/icon-512.png',
   './assets/icons/icon-maskable-192.png',
   './assets/icons/icon-maskable-512.png',
-  './css/tokens.css',
-  './css/layout.css',
-  './css/study.css',
   './css/hub.css',
-  './css/rike.css',
+  './css/layout.css',
   './css/responsive.css',
-  './js/constants.js',
-  './js/utils.js',
-  './js/corpus.js',
-  './js/state.js',
-  './js/export.js',
-  './js/sync.js',
+  './css/rike.css',
+  './css/study.css',
+  './css/tokens.css',
   './js/ai.js',
-  './js/study.js',
+  './js/cmdk.js',
+  './js/constants.js',
+  './js/corpus.js',
+  './js/dialog.js',
+  './js/export.js',
   './js/hub.js',
+  './js/icons.js',
+  './js/main.js',
   './js/rike.js',
-  './js/main.js'
+  './js/state.js',
+  './js/study.js',
+  './js/sync.js',
+  './js/utils.js'
 ];
 
 const CORPUS_ASSETS = [

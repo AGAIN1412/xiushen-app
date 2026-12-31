@@ -1,4 +1,10 @@
-import { STATE_KEY, LEGACY_KEY, STRATEGY_KEYWORDS, DEFAULT_PLEDGE } from './constants.js';
+import {
+  STATE_KEY,
+  LEGACY_KEY,
+  STRATEGY_KEYWORDS,
+  DEFAULT_PLEDGE,
+  SRS_INTERVALS
+} from './constants.js';
 import { todayStr, offsetStr, toast } from './utils.js';
 
 let corpusList = [];
@@ -83,6 +89,8 @@ export function defaultRikeConfig() {
     s4: '早起诚敬宣读《生命重生誓言》一遍（别行版可切计数）',
     s5: '孝亲感恩，生活中日行一善',
     s6: '专注主业学习/科研工作，洒扫庭除，习劳精进',
+    s7: '凡前六条未含的习气，皆归反省落实',
+    minimalStd: '允许降量微定投（如 5 分钟阅读 / 10 分钟拉伸），守住底线绝不断链',
     fixedRules: '力戒久视刷屏；节用保身（节劳/节饮食）；谨言慎行，今日事今日毕',
     goalShort: '稳定落实修身七部曲 30 天，主业与体能稳步推进',
     goalMid: '夯实专业能力、体能进阶、精读完《毛选》核心篇目',
@@ -96,6 +104,10 @@ export function blankRikeDay() {
   return {
     premise: false,
     premiseNote: '',
+    minimalMode: false,
+    fitItems: [],
+    readItems: [],
+    tasks: [],
     c1: false,
     sleepTime: '22:30',
     wakeTime: '06:00',
@@ -127,9 +139,11 @@ export function defaultState() {
     catalogMode: 'custom', // 'custom' | 'all'
     volFilter: '全部',
     fontSize: 17,
+    theme: 'paper', // 'paper' | 'sage' | 'dark'
     noteDisplayMode: 'margin', // 'bubble' | 'margin' | 'below'
     v3MarginDefaultApplied: true,
     sidebarCollapsed: false,
+    readPositions: {}, // local-only per-article scroll ratio
     activityDates: [],
     doneSinceLastCluster: 0,
     settings: {
@@ -139,9 +153,9 @@ export function defaultState() {
       url: 'https://api.openai.com/v1'
     },
     categories: [
-      { id: 'cat_1', name: '📌 待精读清单', articleIds: ['mx_021', 'mx_007', 'mx_017', 'mx_018'] },
-      { id: 'cat_2', name: '🧭 思维与方法论', articleIds: ['mx_017', 'mx_018', 'mx_060'] },
-      { id: 'cat_3', name: '⚔️ 战略与破局', articleIds: ['mx_001', 'mx_006', 'mx_027'] }
+      { id: 'cat_1', name: '待精读清单', articleIds: ['mx_021', 'mx_007', 'mx_017', 'mx_018'] },
+      { id: 'cat_2', name: '思维与方法论', articleIds: ['mx_017', 'mx_018', 'mx_060'] },
+      { id: 'cat_3', name: '战略与破局', articleIds: ['mx_001', 'mx_006', 'mx_027'] }
     ],
     notes: {},
     rike: {
@@ -165,6 +179,8 @@ function loadInitialState() {
       merged.rike.config = Object.assign(defaultRikeConfig(), merged.rike.config || {});
       if (!Array.isArray(merged.categories)) merged.categories = base.categories;
       if (!Array.isArray(merged.deletedIds)) merged.deletedIds = [];
+      if (!merged.readPositions || typeof merged.readPositions !== 'object') merged.readPositions = {};
+      if (!merged.theme) merged.theme = 'paper';
       if (!p.v3MarginDefaultApplied) {
         merged.noteDisplayMode = 'margin';
         merged.v3MarginDefaultApplied = true;
@@ -210,12 +226,17 @@ export function markDeletedId(id) {
   }
 }
 
+export function unmarkDeletedId(id) {
+  if (!id || !Array.isArray(state.deletedIds)) return;
+  state.deletedIds = state.deletedIds.filter((x) => x !== id);
+}
+
 export function saveState(skipCloud = false) {
   if (!skipCloud) state._updatedAt = Date.now();
   try {
     localStorage.setItem(STATE_KEY, JSON.stringify(state));
   } catch {
-    toast('⚠️ 本地存储空间不足，请导出 JSON 备份');
+    toast('本地存储空间不足，请导出 JSON 备份');
   }
   if (!skipCloud && onStateChangedHook) {
     onStateChangedHook();
@@ -283,13 +304,12 @@ export function calcStreak() {
   if (!dates.length) return 0;
   if (dates[0] !== todayStr() && dates[0] !== offsetStr(-1)) return 0;
   let n = 1;
-  let d = new Date(dates[0] + 'T00:00:00');
+  let cur = dates[0];
   for (let i = 1; i < dates.length; i++) {
-    const prev = new Date(d);
-    prev.setDate(prev.getDate() - 1);
-    if (dates[i] === prev.toISOString().slice(0, 10)) {
+    const prevStr = offsetStr(-1, cur);
+    if (dates[i] === prevStr) {
       n++;
-      d = prev;
+      cur = prevStr;
     } else {
       break;
     }
@@ -323,11 +343,82 @@ export function getTouchedArticles() {
     );
 }
 
+// SRS Spaced-Repetition Helpers (100% backward-compatible with notes lacking SRS fields)
+export function getQuizEligibleArticles() {
+  return getTouchedArticles().filter(
+    ({ note }) => (note.triggerQ || '').trim() || (note.move || '').trim()
+  );
+}
+
+export function getArticleReviewStatus(note) {
+  if (!note || (!((note.triggerQ || '').trim()) && !((note.move || '').trim()))) {
+    return { eligible: false, due: false, label: '待封存', cls: 'b-muted', level: 0 };
+  }
+  const today = todayStr();
+  const level = Number(note.reviewLevel || 0);
+  const nextDate = note.nextReviewDate || today;
+  if (nextDate <= today) {
+    return { eligible: true, due: true, label: '今日到期', cls: 'b-red', level, nextDate };
+  }
+  const diffDays = Math.max(
+    1,
+    Math.round((new Date(nextDate + 'T00:00:00') - new Date(today + 'T00:00:00')) / 86400000)
+  );
+  return {
+    eligible: true,
+    due: false,
+    label: diffDays >= 30 ? `已稳固 · ${diffDays}天后` : `${diffDays}天后复考`,
+    cls: level >= 3 ? 'b-green' : 'b-blue',
+    level,
+    nextDate
+  };
+}
+
+export function getDueReviewArticles() {
+  const today = todayStr();
+  return getQuizEligibleArticles()
+    .filter(({ note }) => (note.nextReviewDate || today) <= today)
+    .sort((a, b) => {
+      const da = a.note.nextReviewDate || '0000-00-00';
+      const db = b.note.nextReviewDate || '0000-00-00';
+      if (da !== db) return da.localeCompare(db);
+      return Number(a.note.reviewLevel || 0) - Number(b.note.reviewLevel || 0);
+    });
+}
+
+export function recordReviewResult(artId, remembered) {
+  const note = state.notes[artId];
+  if (!note) return null;
+  const today = todayStr();
+  let nextLevel;
+  let intervalDays;
+  if (remembered) {
+    const curLvl = Number(note.reviewLevel || 0);
+    intervalDays = SRS_INTERVALS[Math.min(curLvl, SRS_INTERVALS.length - 1)];
+    nextLevel = Math.min(SRS_INTERVALS.length, curLvl + 1);
+  } else {
+    nextLevel = 0;
+    intervalDays = 1;
+  }
+  note.reviewLevel = nextLevel;
+  note.lastReviewDate = today;
+  note.nextReviewDate = offsetStr(intervalDays, today);
+  note.updatedAt = Date.now();
+  markDateActive(today);
+  saveState();
+  return { nextLevel, intervalDays, nextReviewDate: note.nextReviewDate };
+}
+
 export function rikeDayCount(dayObj) {
   if (!dayObj) return 0;
   return [1, 2, 3, 4, 5, 6, 7].filter((i) => !!dayObj['c' + i]).length;
 }
 
 export function getRikeDay(dStr) {
-  return Object.assign(blankRikeDay(), state.rike.days[dStr] || {});
+  const raw = state.rike.days[dStr] || {};
+  const merged = Object.assign(blankRikeDay(), raw);
+  if (!Array.isArray(merged.fitItems)) merged.fitItems = [];
+  if (!Array.isArray(merged.readItems)) merged.readItems = [];
+  if (!Array.isArray(merged.tasks)) merged.tasks = [];
+  return merged;
 }

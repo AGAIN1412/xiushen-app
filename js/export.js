@@ -16,17 +16,25 @@ export function formatRikeDiaryText(dStr) {
   const state = getState();
   const cfg = state.rike.config;
   const d = getRikeDay(dStr);
+  const fmtSub = (arr) =>
+    arr && arr.length ? arr.map((t) => `    ${t.done ? '[x]' : '[ ]'} ${t.text}`) : [];
+  const fitLines = fmtSub(d.fitItems);
+  const readLines = fmtSub(d.readItems);
+  const taskLines = fmtSub(d.tasks);
   return [
-    '《修身七部曲》日课日记',
+    `《修身七部曲》日课日记${d.minimalMode ? '（极忙保底版）' : ''}`,
     `日期：${dStr} ｜ 完成度：${rikeDayCount(d)}/7`,
     `核心信念：${cfg.belief}`,
-    `日课前提：${d.premise ? '✅ 已守住' : '⬜ 未勾'} ${d.premiseNote || ''}`,
-    `一、早睡：${d.c1 ? '✅' : '⬜'} ${d.sleepTime || '-'} 睡 / ${d.wakeTime || '-'} 起 ${d.n1}`,
-    `二、健身：${d.c2 ? '✅' : '⬜'} ${d.n2 || '未记'}`,
-    `三、读书：${d.c3 ? '✅' : '⬜'} ${d.n3 || '未记'}`,
-    `四、持诵：${d.c4 ? '✅' : '⬜'} ${cfg.mode === 'biexing' && d.chantNum ? d.chantNum + '遍 ' : ''}${d.n4 || '未记'}`,
-    `五、行善：${d.c5 ? '✅' : '⬜'} ${d.n5 || '未记'}`,
-    `六、奋斗：${d.c6 ? '✅' : '⬜'} ${d.n6 || '未记'}`,
+    `日课前提：${d.premise ? '已守住' : '未勾'} ${d.premiseNote || ''}`.trim(),
+    `一、早睡：${d.c1 ? '✓' : '○'} ${d.sleepTime || '-'} 睡 / ${d.wakeTime || '-'} 起 ${d.n1}`,
+    `二、健身：${d.c2 ? '✓' : '○'} ${d.n2 || (fitLines.length ? '' : '未记')}`,
+    ...fitLines,
+    `三、读书：${d.c3 ? '✓' : '○'} ${d.n3 || (readLines.length ? '' : '未记')}`,
+    ...readLines,
+    `四、持诵：${d.c4 ? '✓' : '○'} ${cfg.mode === 'biexing' && d.chantNum ? d.chantNum + '遍 ' : ''}${d.n4 || '未记'}`,
+    `五、行善：${d.c5 ? '✓' : '○'} ${d.n5 || '未记'}`,
+    `六、奋斗：${d.c6 ? '✓' : '○'} ${d.n6 || (taskLines.length ? '' : '未记')}`,
+    ...taskLines,
     '七、反省：',
     `  (1) 状态：${d.status}`,
     `  (2) 收获：${d.gain || '—'}`,
@@ -46,7 +54,7 @@ export function copyHubMd() {
     '| :--- | :--- | :--- | :--- | :--- |',
     ...list.map(
       ({ art, note }) =>
-        `| 《${clean(art.t)}》 | ${'⭕'.repeat(sealedCount(art.id)) || '攻读中'} | ${clean(note.move)} | ${clean(note.triggerQ)} | ${clean(note.beads)} |`
+        `| 《${clean(art.t)}》 | ${sealedCount(art.id) ? sealedCount(art.id) + '圈' : '攻读中'} | ${clean(note.move)} | ${clean(note.triggerQ)} | ${clean(note.beads)} |`
     )
   ];
   copyText(lines.join('\n'));
@@ -104,7 +112,7 @@ export function buildReadingMarkdown() {
 
 export function exportAllMd() {
   downloadFile(`毛选精读批注档案_${todayStr()}.md`, buildReadingMarkdown(), 'text/markdown;charset=utf-8');
-  toast('📄 读书 Markdown 已导出');
+  toast('读书 Markdown 已导出');
 }
 
 export function buildRikeMarkdown() {
@@ -124,6 +132,7 @@ export function buildRikeMarkdown() {
     `- **四、持诵**：${cfg.s4}`,
     `- **五、行善**：${cfg.s5}`,
     `- **六、奋斗**：${cfg.s6}`,
+    `- **七、反省**：${cfg.s7 || '凡前六条未含的习气，皆归反省落实'}`,
     `- **七、固定自省**：${cfg.fixedRules}`,
     `- **阶段目标**：短期：${cfg.goalShort} ｜ 中期：${cfg.goalMid} ｜ 长期：${cfg.goalLong}`,
     '',
@@ -137,7 +146,7 @@ export function buildRikeMarkdown() {
 
 export function exportRikeMd() {
   downloadFile(`修身七部曲日课档案_${todayStr()}.md`, buildRikeMarkdown(), 'text/markdown;charset=utf-8');
-  toast('☀️ 日课 Markdown 已导出');
+  toast('日课 Markdown 已导出');
 }
 
 export function exportJSON() {
@@ -146,7 +155,7 @@ export function exportJSON() {
     JSON.stringify(getState(), null, 2),
     'application/json;charset=utf-8'
   );
-  toast('📦 全站备份已下载');
+  toast('全站备份已下载');
 }
 
 export function importJSON(ev) {
@@ -163,13 +172,16 @@ export function importJSON(ev) {
       restored.rike.config = Object.assign(defaultRikeConfig(), restored.rike.config || {});
       if (!Array.isArray(restored.categories)) restored.categories = base.categories;
       if (!Array.isArray(restored.deletedIds)) restored.deletedIds = [];
+      if (!restored.readPositions || typeof restored.readPositions !== 'object') {
+        restored.readPositions = {};
+      }
       replaceState(restored);
       saveState();
       closeModal('settingsModal');
       requestRenderAll();
-      toast('✅ 全站数据恢复成功');
+      toast('全站数据恢复成功');
     } catch {
-      toast('⚠️ 无效的备份文件');
+      toast('无效的备份文件');
     }
   };
   r.readAsText(f);

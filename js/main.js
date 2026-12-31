@@ -1,11 +1,16 @@
+import { THEMES } from './constants.js';
+import { hydrateStaticIcons } from './icons.js';
 import { loadCorpusData } from './corpus.js';
-import { todayStr, copyText, closeModal, bindModalBackdrops } from './utils.js';
+import { todayStr, copyText, closeModal, bindModalBackdrops, applyTheme, toast } from './utils.js';
 import {
   getState,
+  saveState,
   setCorpus,
   getCorpusMap,
+  curArt,
   calcStreak,
   rikeDayCount,
+  getCurrentView,
   setCurrentView,
   registerAppHooks,
   setOnStateChanged
@@ -46,11 +51,14 @@ import {
   saveSettings
 } from './ai.js';
 import {
+  isFocusMode,
+  toggleFocusMode,
   openMobileDrawer,
   closeMobileDrawers,
   toggleSidebar,
   adjustFont,
   applyFontAndSidebar,
+  restoreReadPosition,
   buildVolChips,
   setCatalogMode,
   renderCatalogHeaderState,
@@ -64,6 +72,10 @@ import {
   toggleArticleInCat,
   quickCreateAndAssignCat,
   selectArticle,
+  toggleSentenceMode,
+  onParagraphClick,
+  toggleSentenceSelection,
+  confirmSentenceHighlight,
   changeNoteColor,
   setNoteDisplayMode,
   renderReader,
@@ -88,6 +100,7 @@ import {
   toggleArticleType,
   switchRound,
   startNewRound,
+  deleteRound,
   fillEditorialNote,
   submitNote,
   editNoteText,
@@ -114,6 +127,15 @@ import {
 } from './hub.js';
 import {
   renderRikeView,
+  startDueReviewFromRike,
+  toggleMinimalMode,
+  addRikeCheckItem,
+  toggleRikeCheckItem,
+  deleteRikeCheckItem,
+  addRikeTask,
+  toggleRikeTask,
+  deleteRikeTask,
+  rolloverUnfinishedTasks,
   selectRikeDate,
   saveRikeDay,
   togglePledgeReader,
@@ -125,8 +147,32 @@ import {
   openRikeStdModal,
   saveRikeStd,
   copyTodayRikeDiary,
-  askRikeReviewAI
+  askRikeReviewAI,
+  initRikeListeners
 } from './rike.js';
+import {
+  registerCmdkHandlers,
+  isCmdkOpen,
+  openCmdk,
+  closeCmdk,
+  renderCmdkList,
+  runCmdkItem,
+  initCmdkListeners
+} from './cmdk.js';
+
+export function setTheme(themeId) {
+  const valid = applyTheme(themeId);
+  getState().theme = valid.id;
+  saveState(true);
+  toast(`已切换主题：${valid.label}`, { duration: 1600 });
+}
+
+export function cycleTheme() {
+  const cur = getState().theme || 'paper';
+  const idx = THEMES.findIndex((t) => t.id === cur);
+  const next = THEMES[(idx + 1) % THEMES.length];
+  setTheme(next.id);
+}
 
 export function renderTopStats() {
   const state = getState();
@@ -153,10 +199,15 @@ export function renderAll() {
   renderReader();
   renderRightPane();
   renderRikeView();
+  if (getCurrentView() === 'hub') {
+    renderHubTable();
+    renderQuizIdle();
+  }
 }
 
 export function switchView(v) {
   setCurrentView(v);
+  if (v !== 'study' && isFocusMode()) toggleFocusMode(false);
   document
     .querySelectorAll('.nav-btn, .mob-nav-btn')
     .forEach((b) => b.classList.toggle('active', b.dataset.view === v));
@@ -180,17 +231,72 @@ export function switchView(v) {
   if (v === 'study') {
     renderReader();
     renderRightPane();
+    const a = curArt();
+    if (a) restoreReadPosition(a.id);
   }
 }
 
-// 统一桥接 HTML 模板事件处理器到模块化方法
+function initGlobalShortcuts() {
+  document.addEventListener('keydown', (e) => {
+    // Ctrl+K / Cmd+K -> Command Palette
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+      e.preventDefault();
+      if (isCmdkOpen()) closeCmdk();
+      else openCmdk();
+      return;
+    }
+
+    // Escape -> close palette / modals / exit focus mode
+    if (e.key === 'Escape') {
+      if (isCmdkOpen()) {
+        closeCmdk();
+        return;
+      }
+      const openBackdrop = document.querySelector('.backdrop.open:not(#sysDialogBackdrop)');
+      if (openBackdrop) {
+        openBackdrop.classList.remove('open');
+        return;
+      }
+      if (isFocusMode()) {
+        toggleFocusMode(false);
+      }
+      return;
+    }
+
+    // F -> toggle Focus Zen mode when in Study view and not typing
+    const tag = (document.activeElement?.tagName || '').toLowerCase();
+    const typing = tag === 'input' || tag === 'textarea' || tag === 'select' || document.activeElement?.isContentEditable;
+    if (
+      !typing &&
+      !e.ctrlKey &&
+      !e.metaKey &&
+      !e.altKey &&
+      e.key.toLowerCase() === 'f' &&
+      getCurrentView() === 'study' &&
+      !document.querySelector('.backdrop.open') &&
+      !isCmdkOpen()
+    ) {
+      e.preventDefault();
+      toggleFocusMode();
+    }
+  });
+}
+
 function bindGlobalHandlers() {
   Object.assign(window, {
     todayStr,
     copyText,
     closeModal,
     switchView,
+    setTheme,
+    cycleTheme,
+    // Command Palette
+    openCmdk,
+    closeCmdk,
+    renderCmdkList,
+    runCmdkItem,
     // Study & Reader
+    toggleFocusMode,
     openMobileDrawer,
     closeMobileDrawers,
     toggleSidebar,
@@ -206,6 +312,10 @@ function bindGlobalHandlers() {
     toggleArticleInCat,
     quickCreateAndAssignCat,
     selectArticle,
+    toggleSentenceMode,
+    onParagraphClick,
+    toggleSentenceSelection,
+    confirmSentenceHighlight,
     changeNoteColor,
     setNoteDisplayMode,
     refreshNotePopoverContent,
@@ -227,6 +337,7 @@ function bindGlobalHandlers() {
     toggleArticleType,
     switchRound,
     startNewRound,
+    deleteRound,
     fillEditorialNote,
     submitNote,
     editNoteText,
@@ -247,6 +358,15 @@ function bindGlobalHandlers() {
     jumpArticle,
     jumpReRead,
     // Rike
+    startDueReviewFromRike,
+    toggleMinimalMode,
+    addRikeCheckItem,
+    toggleRikeCheckItem,
+    deleteRikeCheckItem,
+    addRikeTask,
+    toggleRikeTask,
+    deleteRikeTask,
+    rolloverUnfinishedTasks,
     selectRikeDate,
     saveRikeDay,
     togglePledgeReader,
@@ -301,6 +421,9 @@ function registerServiceWorker() {
 }
 
 async function initApp() {
+  hydrateStaticIcons();
+  applyTheme(getState().theme || 'paper');
+
   registerAppHooks({
     renderAll,
     renderTopStats,
@@ -309,12 +432,30 @@ async function initApp() {
   registerSyncHooks({
     openSettingsModal
   });
+  registerCmdkHandlers({
+    startDueQuiz: () => {
+      switchView('hub');
+      startScenarioQuiz('due');
+    },
+    toggleFocusMode,
+    toggleSentenceMode,
+    setTheme,
+    onSyncPillClick,
+    openSettingsModal,
+    openArticle: (id) => {
+      switchView('study');
+      selectArticle(id, true);
+    }
+  });
   setOnStateChanged(scheduleCloudSync);
 
   bindGlobalHandlers();
   bindModalBackdrops();
   initStudyListeners();
+  initRikeListeners();
   initSyncListeners();
+  initCmdkListeners();
+  initGlobalShortcuts();
   registerServiceWorker();
 
   try {

@@ -1,4 +1,5 @@
 import { GH_CFG_KEY } from './constants.js';
+import { icon } from './icons.js';
 import {
   todayStr,
   nowStamp,
@@ -8,6 +9,7 @@ import {
   closeModal,
   toast
 } from './utils.js';
+import { showConfirm, showPrompt } from './dialog.js';
 import {
   getState,
   replaceState,
@@ -82,7 +84,7 @@ export function updateSyncUI(status, detail) {
   pill.className = 'sync-pill ' + status;
   const tShort = ghCfg.lastSyncAt ? ghCfg.lastSyncAt.slice(11, 16) : '';
   if (!isGhConfigured()) {
-    pill.textContent = '☁️ 未连云';
+    pill.innerHTML = `${icon('cloud', 'ic-sm')}<span>未连云</span>`;
     if (badge) {
       badge.textContent = '未配置';
       badge.className = 'badge b-amber';
@@ -91,33 +93,33 @@ export function updateSyncUI(status, detail) {
     return;
   }
   if (status === 'syncing') {
-    pill.textContent = '🔄 同步中…';
+    pill.innerHTML = `${icon('refresh', 'ic-sm')}<span>同步中…</span>`;
     if (badge) {
       badge.textContent = '同步中…';
       badge.className = 'badge b-blue';
     }
   } else if (status === 'synced') {
-    pill.textContent = tShort ? `☁️ 已同步 ${tShort}` : '☁️ 已同步';
+    pill.innerHTML = `${icon('cloud-check', 'ic-sm')}<span>${tShort ? '已同步 ' + tShort : '已同步'}</span>`;
     if (badge) {
       badge.textContent = '已连接 · 双向同步';
       badge.className = 'badge b-green';
     }
     if (lastTxt) lastTxt.textContent = ghCfg.lastSyncAt ? `上次同步：${ghCfg.lastSyncAt}` : '同步正常';
   } else if (status === 'pending') {
-    pill.textContent = '🟠 待同步…';
+    pill.innerHTML = `${icon('cloud', 'ic-sm')}<span>待同步…</span>`;
     if (badge) {
       badge.textContent = '有本地变更待同步';
       badge.className = 'badge b-amber';
     }
   } else if (status === 'error') {
-    pill.textContent = '⚠️ 同步异常';
+    pill.innerHTML = `${icon('alert', 'ic-sm')}<span>同步异常</span>`;
     if (badge) {
       badge.textContent = detail || '同步失败';
       badge.className = 'badge b-red';
     }
     if (lastTxt) lastTxt.textContent = detail || '请检查网络或 Token 权限';
   } else {
-    pill.textContent = tShort ? `☁️ ${tShort}` : '☁️ 云同步';
+    pill.innerHTML = `${icon('cloud', 'ic-sm')}<span>${tShort || '云同步'}</span>`;
     if (badge) {
       badge.textContent = '已配置';
       badge.className = 'badge b-green';
@@ -150,10 +152,12 @@ export function buildCloudPayload(s) {
   if (clone.settings) clone.settings.key = '';
   delete clone.sidebarCollapsed;
   delete clone.fontSize;
+  delete clone.theme;
+  delete clone.readPositions;
   return clone;
 }
 
-// 结构化无冲突双向合并：notes 按文章 -> 轮次 -> 批注 ID；rike 按日期 YYYY-MM-DD
+// 结构化无冲突双向合并：notes 按文章 -> 轮次 -> 批注 ID；分类按 updatedAt 防止移出复活；rike 按日期合并
 export function mergeStates(localS, remoteS) {
   if (!remoteS || typeof remoteS !== 'object') return localS;
   const base = defaultState();
@@ -170,27 +174,48 @@ export function mergeStates(localS, remoteS) {
     new Set([...(localS.activityDates || []), ...(remoteS.activityDates || [])])
   ).sort();
 
-  // 3. Custom categories merge by ID
+  // 3. Custom categories merge by ID (timestamp-aware so removals don't resurrect!)
   const catMap = new Map();
   (remoteS.categories || []).forEach((c) => {
     if (c && c.id && !delSet.has(c.id)) {
-      catMap.set(c.id, { id: c.id, name: c.name, articleIds: [...(c.articleIds || [])] });
+      catMap.set(c.id, {
+        id: c.id,
+        name: c.name,
+        articleIds: [...(c.articleIds || [])],
+        updatedAt: Number(c.updatedAt || 0)
+      });
     }
   });
   (localS.categories || []).forEach((c) => {
     if (!c || !c.id || delSet.has(c.id)) return;
+    const lcTs = Number(c.updatedAt || 0);
     if (!catMap.has(c.id)) {
-      catMap.set(c.id, { id: c.id, name: c.name, articleIds: [...(c.articleIds || [])] });
+      catMap.set(c.id, {
+        id: c.id,
+        name: c.name,
+        articleIds: [...(c.articleIds || [])],
+        updatedAt: lcTs
+      });
     } else {
       const ex = catMap.get(c.id);
-      if (localTs >= remoteTs) ex.name = c.name;
-      ex.articleIds = Array.from(new Set([...(ex.articleIds || []), ...(c.articleIds || [])]));
+      const rcTs = Number(ex.updatedAt || 0);
+      if (lcTs > 0 || rcTs > 0) {
+        if (lcTs >= rcTs) {
+          ex.name = c.name;
+          ex.articleIds = [...(c.articleIds || [])];
+          ex.updatedAt = lcTs;
+        }
+      } else {
+        // Legacy categories without updatedAt: union for backward compatibility
+        if (localTs >= remoteTs) ex.name = c.name;
+        ex.articleIds = Array.from(new Set([...(ex.articleIds || []), ...(c.articleIds || [])]));
+      }
     }
   });
   out.categories = Array.from(catMap.values());
   if (!out.categories.length) out.categories = base.categories;
 
-  // 4. Notes merge by article ID -> round -> item ID
+  // 4. Notes merge by article ID -> round -> item ID (preserves SRS review fields!)
   const mergedNotes = {};
   const allArtIds = new Set([
     ...Object.keys(remoteS.notes || {}),
@@ -225,6 +250,9 @@ export function mergeStates(localS, remoteS) {
       if (preferLocal) return a && a.trim() ? a : b || '';
       return b && b.trim() ? b : a || '';
     };
+    const srsSrc = preferLocal ? ln : rn;
+    const srsAlt = preferLocal ? rn : ln;
+
     const mNote = {
       status: (statusRank[ln.status] || 0) >= (statusRank[rn.status] || 0) ? ln.status : rn.status,
       type: preferLocal ? ln.type || rn.type : rn.type || ln.type,
@@ -235,6 +263,16 @@ export function mergeStates(localS, remoteS) {
       practices: [],
       rounds: []
     };
+    if (srsSrc.reviewLevel !== undefined || srsAlt.reviewLevel !== undefined) {
+      mNote.reviewLevel =
+        srsSrc.reviewLevel !== undefined ? srsSrc.reviewLevel : srsAlt.reviewLevel;
+    }
+    if (srsSrc.nextReviewDate || srsAlt.nextReviewDate) {
+      mNote.nextReviewDate = srsSrc.nextReviewDate || srsAlt.nextReviewDate;
+    }
+    if (srsSrc.lastReviewDate || srsAlt.lastReviewDate) {
+      mNote.lastReviewDate = srsSrc.lastReviewDate || srsAlt.lastReviewDate;
+    }
 
     // Merge practices by ID
     const pMap = new Map();
@@ -245,10 +283,13 @@ export function mergeStates(localS, remoteS) {
       String(b.id).localeCompare(String(a.id))
     );
 
-    // Merge rounds by round number
+    // Merge rounds by round number (respecting rd_{artId}_{round} tombstones!)
     const rMap = new Map();
-    (rn.rounds || []).forEach((r) => rMap.set(r.round, { r }));
+    (rn.rounds || []).forEach((r) => {
+      if (!delSet.has(`rd_${artId}_${r.round}`)) rMap.set(r.round, { r });
+    });
     (ln.rounds || []).forEach((l) => {
+      if (delSet.has(`rd_${artId}_${l.round}`)) return;
       if (rMap.has(l.round)) rMap.get(l.round).l = l;
       else rMap.set(l.round, { l });
     });
@@ -296,17 +337,20 @@ export function mergeStates(localS, remoteS) {
             bg: pickR(l.bg, r.bg),
             guess: pickR(l.guess, r.guess),
             groupNotes: pickR(l.groupNotes, r.groupNotes),
-            sealed: !!(l.sealed || r.sealed),
+            sealed: pLocR ? !!l.sealed : !!r.sealed,
             updatedAt: Math.max(lRTs, rRTs),
             items
           });
         }
       });
+    if (!mNote.rounds.length) {
+      mNote.rounds = [{ round: 1, date: todayStr(), bg: '', guess: '', items: [], groupNotes: '', sealed: false }];
+    }
     mergedNotes[artId] = mNote;
   });
   out.notes = mergedNotes;
 
-  // 5. Rike merge: config by updatedAt, days by YYYY-MM-DD, months by YYYY-MM
+  // 5. Rike merge: config by updatedAt, days by YYYY-MM-DD (including minimalMode & tasks), months by YYYY-MM
   const lRk = localS.rike || { config: defaultRikeConfig(), days: {}, months: {} };
   const rRk = remoteS.rike || { config: defaultRikeConfig(), days: {}, months: {} };
   const lCfgTs = Number(lRk.config?.updatedAt || 0);
@@ -340,8 +384,10 @@ export function mergeStates(localS, remoteS) {
 
   // Keep local-only UI preferences & AI API key untouched
   out.fontSize = localS.fontSize || 17;
+  out.theme = localS.theme || 'paper';
   out.noteDisplayMode = localS.noteDisplayMode || 'margin';
   out.sidebarCollapsed = !!localS.sidebarCollapsed;
+  out.readPositions = localS.readPositions || {};
   out.settings = Object.assign({}, remoteS.settings || {}, localS.settings || {});
   if (localS.settings && localS.settings.key) out.settings.key = localS.settings.key;
   out._updatedAt = Math.max(localTs, remoteTs);
@@ -379,7 +425,6 @@ async function ghGetFile(filePath) {
     throw new Error(`HTTP ${res.status}: ${errObj.message || res.statusText}`);
   }
   const data = await res.json();
-  // GitHub Contents API omits `content` for files > 1MB; fallback to Git Blobs API via sha
   if (!data.content && data.sha) {
     const blobUrl = `https://api.github.com/repos/${encodeURIComponent(ghCfg.owner)}/${encodeURIComponent(ghCfg.repo)}/git/blobs/${encodeURIComponent(data.sha)}`;
     const blobRes = await fetch(blobUrl, { method: 'GET', headers: ghHeaders(), cache: 'no-store' });
@@ -428,7 +473,7 @@ export async function syncWithGitHub(mode = 'auto', retryCount = 0) {
   if (ghSyncInFlight) return false;
   if (!navigator.onLine) {
     updateSyncUI('pending');
-    if (mode === 'manual') toast('📴 当前离线，已保存在本机，连网后将自动同步');
+    if (mode === 'manual') toast('当前离线，已保存在本机，连网后将自动同步');
     return false;
   }
 
@@ -455,7 +500,6 @@ export async function syncWithGitHub(mode = 'auto', retryCount = 0) {
     const mergedCloudStr = JSON.stringify(mergedCloudPayload, null, 2);
     const remoteNormStr = remoteObj ? JSON.stringify(buildCloudPayload(remoteObj), null, 2) : '';
 
-    // Apply merged state locally if anything changed from remote
     const afterLocalStr = JSON.stringify(mergedCloudPayload);
     if (afterLocalStr !== beforeLocalStr) {
       const corpus = getCorpus();
@@ -466,7 +510,6 @@ export async function syncWithGitHub(mode = 'auto', retryCount = 0) {
       requestRenderAll();
     }
 
-    // Push to GitHub if remote doesn't exist or differs from merged state
     const needPush = !remote.exists || mergedCloudStr !== remoteNormStr;
     if (needPush) {
       const putRes = await ghPutFile(
@@ -489,12 +532,12 @@ export async function syncWithGitHub(mode = 'auto', retryCount = 0) {
     ghCfg.lastSyncAt = nowStamp();
     saveGhCfg();
     updateSyncUI('synced');
-    if (mode === 'manual') toast(`☁️ 双向同步成功（${ghCfg.lastSyncAt.slice(11, 16)}）`);
+    if (mode === 'manual') toast(`双向同步成功（${ghCfg.lastSyncAt.slice(11, 16)}）`);
     return true;
   } catch (e) {
     const msg = friendlyGhError(e.message || String(e));
     updateSyncUI('error', msg);
-    if (mode === 'manual') toast('⚠️ ' + msg);
+    if (mode === 'manual') toast(msg);
     return false;
   } finally {
     ghSyncInFlight = false;
@@ -532,13 +575,13 @@ export async function testGitHubConnection() {
     updateSyncUI('idle');
     toast(
       r.exists
-        ? '✅ 连接成功！已检测到云端 data.json，可立即同步'
-        : '✅ 仓库连接成功！首次同步将自动创建 data.json'
+        ? '连接成功！已检测到云端 data.json，可立即同步'
+        : '仓库连接成功！首次同步将自动创建 data.json'
     );
   } catch (e) {
     const msg = friendlyGhError(e.message || String(e));
     updateSyncUI('error', msg);
-    toast('⚠️ ' + msg);
+    toast(msg);
   }
 }
 
@@ -558,7 +601,7 @@ export async function pushMarkdownToGitHub() {
     toast('请先配置 GitHub 同步信息');
     return;
   }
-  toast('📝 正在推送两份 Markdown 档案到私有仓库…');
+  toast('正在推送两份 Markdown 档案到私有仓库…');
   try {
     const f1 = '毛选精读档案.md';
     const r1 = await ghGetFile(f1);
@@ -568,9 +611,9 @@ export async function pushMarkdownToGitHub() {
     const r2 = await ghGetFile(f2);
     await ghPutFile(f2, buildRikeMarkdown(), r2.sha, `docs: 更新修身日课档案 ${todayStr()}`);
 
-    toast('✅ 两份 Markdown 档案已同步至 GitHub 仓库');
+    toast('两份 Markdown 档案已同步至 GitHub 仓库');
   } catch (e) {
-    toast('⚠️ 推送 Markdown 失败：' + friendlyGhError(e.message || String(e)));
+    toast('推送 Markdown 失败：' + friendlyGhError(e.message || String(e)));
   }
 }
 
@@ -590,11 +633,17 @@ export function copySyncTransferCode() {
   };
   const code = 'XS_GHCFG_' + utf8ToBase64(JSON.stringify(pack));
   copyText(code);
-  toast('📋 已复制配置口令！发给手机后在设置里点「粘贴口令秒配」即可');
+  toast('已复制配置口令！发给手机后在设置里点「粘贴口令秒配」');
 }
 
 export async function pasteSyncTransferCode() {
-  const raw = prompt('请粘贴从电脑复制的 XS_GHCFG_... 配置口令：');
+  const raw = await showPrompt({
+    title: '粘贴同步配置口令',
+    label: '请粘贴从电脑端复制的 XS_GHCFG_... 配置口令',
+    placeholder: 'XS_GHCFG_...',
+    multiline: true,
+    confirmText: '导入并同步'
+  });
   if (!raw || !raw.trim()) return;
   try {
     const s = raw.trim();
@@ -609,15 +658,21 @@ export async function pasteSyncTransferCode() {
     ghCfg.autoSync = pack.a !== false;
     saveGhCfg();
     populateGhInputs();
-    toast('✅ 口令解析成功，正在首次拉取云端数据…');
+    toast('口令解析成功，正在首次拉取云端数据…');
     await syncWithGitHub('manual');
   } catch {
-    toast('⚠️ 无效的配置口令，请重新从电脑端复制');
+    toast('无效的配置口令，请重新从电脑端复制');
   }
 }
 
-export function clearGitHubConfig() {
-  if (!confirm('确定断开本机的 GitHub 云同步配置吗？（不会删除本地或云端已存的数据）')) return;
+export async function clearGitHubConfig() {
+  const ok = await showConfirm({
+    title: '断开本机云同步',
+    message: '确定断开本机的 GitHub 云同步配置吗？\n不会删除本地或云端已保存的任何数据。',
+    confirmText: '断开同步',
+    danger: true
+  });
+  if (!ok) return;
   ghCfg = defaultGhConfig();
   saveGhCfg();
   populateGhInputs();

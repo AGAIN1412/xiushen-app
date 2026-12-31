@@ -15,31 +15,17 @@
   opacity: 0;
   pointer-events: none;
 }
-.loading-seal {
-  width: 56px;
-  height: 56px;
-  border: 2.5px solid var(--red);
-  border-radius: 8px;
-  background: var(--red-bg);
-  color: var(--red);
-  font-family: var(--serif);
-  font-weight: 700;
-  font-size: 19px;
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  place-items: center;
-  padding: 3px;
-}
 
 /* Top Bar */
 .topbar {
   position: sticky;
   top: 0;
   z-index: 50;
-  background: rgba(253, 251, 247, 0.96);
-  backdrop-filter: blur(8px);
+  background: var(--topbar-bg);
+  backdrop-filter: blur(10px);
   border-bottom: 1px solid var(--border);
   height: 56px;
+  transition: transform 0.2s ease, opacity 0.2s ease;
 }
 .topbar-inner {
   max-width: 1600px;
@@ -56,23 +42,6 @@
   align-items: center;
   gap: 10px;
   min-width: 0;
-}
-.seal {
-  width: 34px;
-  height: 34px;
-  border: 2px solid var(--red);
-  border-radius: 6px;
-  background: var(--red-bg);
-  color: var(--red);
-  font-family: var(--serif);
-  font-weight: 700;
-  font-size: 12px;
-  line-height: 1.05;
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  place-items: center;
-  padding: 1px;
-  flex-shrink: 0;
 }
 .brand-icon {
   width: 36px;
@@ -94,13 +63,14 @@
   font-size: 16.5px;
   font-weight: 700;
   white-space: nowrap;
+  letter-spacing: 0.02em;
 }
 .brand-sub {
   font-size: 11px;
   color: var(--ink-3);
   white-space: nowrap;
 }
-@media (max-width: 980px) {
+@media (max-width: 1060px) {
   .brand-sub { display: none; }
 }
 
@@ -113,6 +83,9 @@
   gap: 2px;
 }
 .nav-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   border: none;
   background: transparent;
   padding: 5px 13px;
@@ -129,15 +102,18 @@
 .nav-btn.active {
   background: var(--card);
   color: var(--red-dark);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.07);
 }
 
 .top-right {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
 }
 .stat-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   font-size: 12px;
   font-weight: 600;
   padding: 4px 9px;
@@ -148,15 +124,43 @@
 }
 .stat-pill.hot { background: var(--red-bg); color: var(--red); }
 .stat-pill.jade { background: var(--green-bg); color: var(--green); }
-@media (max-width: 960px) {
+@media (max-width: 1060px) {
   .stat-pill.hide-sm { display: none; }
+}
+
+.cmdk-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--border-2);
+  background: var(--bg);
+  color: var(--ink-3);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  font-family: inherit;
+  transition: all 0.14s;
+}
+.cmdk-trigger:hover {
+  background: var(--card);
+  color: var(--ink);
+  border-color: var(--ink-3);
+}
+.mob-cmdk-btn {
+  display: none;
+}
+@media (max-width: 820px) {
+  .cmdk-trigger { display: none; }
+  .mob-cmdk-btn { display: inline-flex; }
 }
 
 /* Cloud Sync Pill */
 .sync-pill {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
   padding: 4px 10px;
   border-radius: 999px;
   font-size: 11.5px;
@@ -191,9 +195,51 @@
   color: var(--red-dark);
 }
 
+/* Theme Swatch Selector in Settings */
+.theme-swatches {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+.theme-swatch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  border: 1.5px solid var(--border);
+  background: var(--bg);
+  color: var(--ink);
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  transition: all 0.14s;
+}
+.theme-swatch.active {
+  border-color: var(--red);
+  background: var(--red-bg);
+  color: var(--red-dark);
+}
+.theme-dot {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 1px solid rgba(0, 0, 0, 0.16);
+  flex-shrink: 0;
+}
+
 /* Views */
 .view { display: none; }
 .view.active { display: block; }
+
+/* Focus Zen Reading Mode (hides topbar for distraction-free reading) */
+body.focus-reading .topbar {
+  display: none;
+}
+.focus-exit-pill {
+  display: none;
+}
 
 /* Mobile Drawer Helpers (hidden on desktop) */
 .mob-drawer-head,

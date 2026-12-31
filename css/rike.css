@@ -1,16 +1,16 @@
-/* ==================== VIEW 3: 日课板块 (ZXGM 七部曲系统) ==================== */
+/* ==================== VIEW 3: 日课板块 (修身七部曲) ==================== */
 .rike-wrap {
   max-width: 1220px;
   margin: 18px auto 70px;
   padding: 0 18px;
 }
 .rike-hero {
-  background: linear-gradient(135deg, #FDFBF7 0%, #F7F1E4 100%);
+  background: var(--hero-bg);
   border: 1px solid var(--border-2);
   border-radius: var(--radius);
   padding: 18px 22px;
   box-shadow: var(--shadow);
-  margin-bottom: 18px;
+  margin-bottom: 16px;
 }
 .rike-belief {
   font-family: var(--serif);
@@ -19,15 +19,86 @@
   color: var(--ink);
   margin-bottom: 4px;
 }
+.rike-due-bar {
+  display: none;
+  margin-top: 10px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--red-bg);
+  border: 1px solid rgba(178, 50, 38, 0.24);
+  color: var(--red-dark);
+  font-size: 12.5px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.rike-due-bar.show { display: flex; }
+
 .rike-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 360px;
+  grid-template-columns: minmax(0, 1fr) 364px;
   gap: 18px;
   align-items: start;
 }
 @media (max-width: 980px) {
   .rike-grid { grid-template-columns: 1fr; }
 }
+
+/* Auto-save subtle indicator */
+.autosave-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11.5px;
+  color: var(--ink-3);
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  transition: color 0.15s, border-color 0.15s;
+}
+.autosave-pill.saved {
+  color: var(--green);
+  border-color: rgba(39, 92, 78, 0.28);
+}
+
+/* Minimal-mode (极忙保底版) switch & banner */
+.minimal-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--border-2);
+  background: var(--bg);
+  color: var(--ink-2);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  font-family: inherit;
+  transition: all 0.15s;
+}
+.minimal-toggle:hover { border-color: var(--blue); color: var(--blue); }
+.minimal-toggle.active {
+  background: var(--blue-bg);
+  border-color: var(--blue);
+  color: var(--blue);
+}
+.minimal-banner {
+  display: none;
+  padding: 9px 12px;
+  border-radius: 8px;
+  background: var(--minimal-bg);
+  border: 1px solid rgba(42, 82, 130, 0.28);
+  color: var(--blue);
+  font-size: 12.5px;
+  margin-bottom: 12px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.minimal-banner.show { display: flex; }
 
 /* Premise & 7 Steps */
 .premise-bar {
@@ -49,14 +120,14 @@
 .seven-item {
   border: 1px solid var(--border);
   border-radius: 10px;
-  background: #FFFDFB;
+  background: var(--input-bg);
   padding: 12px 14px;
   margin-bottom: 10px;
   transition: border-color 0.15s, background 0.15s;
 }
 .seven-item.done {
-  border-color: rgba(39, 92, 78, 0.4);
-  background: #F7FBF9;
+  border-color: rgba(39, 92, 78, 0.42);
+  background: var(--done-bg);
 }
 .seven-head {
   display: flex;
@@ -83,12 +154,58 @@
   cursor: pointer;
 }
 .std-hint {
-  font-size: 12px;
+  font-size: 11.5px;
   color: var(--ink-3);
   background: var(--bg);
   padding: 2px 8px;
   border-radius: 6px;
   border: 1px solid var(--border);
+}
+
+/* MIT 3-Task Checklist inside Step 6 (奋斗) */
+.mit-box {
+  margin-bottom: 9px;
+  padding: 9px 10px;
+  border-radius: 8px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+}
+.mit-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.mit-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 7px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  font-size: 13px;
+}
+.mit-row.done .mit-text {
+  text-decoration: line-through;
+  color: var(--ink-3);
+}
+.mit-row input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--green);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.mit-text {
+  flex: 1;
+  min-width: 0;
+  word-break: break-word;
+}
+.mit-add-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
 }
 
 /* Pledge Reader Box */
@@ -145,19 +262,81 @@
 .cal-day.empty { border: none; background: transparent; cursor: default; }
 .cal-day.selected { box-shadow: 0 0 0 2px var(--red); }
 .cal-day.lvl-full { background: var(--green); border-color: var(--green); color: #fff; }
-.cal-day.lvl-good { background: #74B49F; border-color: #74B49F; color: #fff; }
-.cal-day.lvl-part { background: #E9CE8A; border-color: #DDB964; color: #5B3E0F; }
-.cal-day.lvl-warn { background: #F5CECA; border-color: #E5A09A; color: var(--red-dark); }
+.cal-day.lvl-good { background: #5B9F89; border-color: #5B9F89; color: #fff; }
+.cal-day.lvl-min { background: var(--blue); border-color: var(--blue); color: #fff; }
+.cal-day.lvl-part { background: #D8B464; border-color: #C8A14F; color: #3D2807; }
+.cal-day.lvl-warn { background: #D96B61; border-color: #C85B51; color: #fff; }
 .cal-dot {
   font-size: 9px;
   line-height: 1;
   margin-top: 1px;
-  opacity: 0.9;
+  opacity: 0.92;
+}
+.cal-legend {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+  font-size: 11px;
+  color: var(--ink-3);
+}
+.cal-swatch {
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  display: inline-block;
+  vertical-align: -1px;
+  margin-right: 3px;
+}
+
+/* 30-Day Weakest-Link Diagnostics */
+.diag-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin-top: 8px;
+}
+.diag-row {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 38px;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+.diag-label {
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.diag-row.weak .diag-label,
+.diag-row.weak .diag-pct {
+  color: var(--red-dark);
+}
+.diag-track {
+  height: 7px;
+  border-radius: 999px;
+  background: var(--bg-2);
+  overflow: hidden;
+}
+.diag-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--green);
+  transition: width 0.3s ease;
+}
+.diag-row.mid .diag-fill { background: var(--amber); }
+.diag-row.weak .diag-fill { background: var(--red); }
+.diag-pct {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  color: var(--ink-3);
 }
 
 /* Progress Stage Bar */
 .stage-bar-wrap {
-  height: 8px;
+  height: 7px;
   background: var(--bg-2);
   border-radius: 999px;
   overflow: hidden;
@@ -169,7 +348,7 @@
   transition: width 0.3s ease;
 }
 
-/* Emergency 8-method Grid */
+/* Emergency 6-method Grid */
 .eight-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;

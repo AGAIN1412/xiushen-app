@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="paper">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#FCF9F2" />
+  <meta name="theme-color" content="#FCF9F3" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="修身" />
@@ -33,11 +33,19 @@
   <div class="muted" id="loadingSub">本地离线解压 · 支持 GitHub 私有仓库双向同步</div>
 </div>
 
+<!-- FOCUS READING EXIT FLOATING PILL -->
+<button class="focus-exit-pill" onclick="toggleFocusMode(false)" title="退出专注模式 (Esc)">
+  <span data-ic="minimize" data-ic-cls="ic-sm"></span>
+  <span>退出专注 (Esc)</span>
+</button>
+
 <!-- TOP BAR -->
 <header class="topbar">
   <div class="topbar-inner">
     <div class="brand">
-      <button class="btn btn-xs" id="btnToggleSide" style="visibility:hidden;" title="收起/展开文章目录" onclick="toggleSidebar()">☰ 目录</button>
+      <button class="btn btn-xs" id="btnToggleSide" style="visibility:hidden;" title="收起/展开文章目录" onclick="toggleSidebar()">
+        <span data-ic="sidebar" data-ic-cls="ic-sm"></span><span>目录</span>
+      </button>
       <img src="./assets/icons/icon-192.png" alt="修身" class="brand-icon" width="36" height="36" />
       <div class="brand-text-wrap">
         <div class="brand-title">修身 · 精读工作台</div>
@@ -46,17 +54,44 @@
     </div>
 
     <div class="top-nav">
-      <button class="nav-btn active" data-view="rike" onclick="switchView('rike')">☀️ 日课 · 修身七部曲</button>
-      <button class="nav-btn" data-view="study" onclick="switchView('study')">📖 读书 · 原文精读</button>
-      <button class="nav-btn" data-view="hub" onclick="switchView('hub')">🗂 读书 · 串珠抽考</button>
+      <button class="nav-btn active" data-view="rike" onclick="switchView('rike')">
+        <span data-ic="sun"></span><span>日课 · 修身七部曲</span>
+      </button>
+      <button class="nav-btn" data-view="study" onclick="switchView('study')">
+        <span data-ic="book"></span><span>读书 · 原文精读</span>
+      </button>
+      <button class="nav-btn" data-view="hub" onclick="switchView('hub')">
+        <span data-ic="layers"></span><span>读书 · 串珠抽考</span>
+      </button>
     </div>
 
     <div class="top-right">
-      <button class="sync-pill idle" id="topSyncPill" title="点击立即双向同步（或配置 GitHub 私有仓库）" onclick="onSyncPillClick()">☁️ 云同步</button>
-      <span class="stat-pill jade hide-xs" title="今日七部曲完成进度" onclick="switchView('rike')" style="cursor:pointer;">☀️ <span id="topRikeScore">0/7</span></span>
-      <span class="stat-pill hot hide-sm" title="《毛选》已封存画圈篇数">⭕ <span id="topDoneCount">0</span> 篇</span>
-      <span class="stat-pill hide-sm" title="连续践行天数">🔥 <span id="topStreak">0</span> 天</span>
-      <button class="btn btn-xs" onclick="openSettingsModal()">⚙️ 设置</button>
+      <button class="cmdk-trigger" onclick="openCmdk()" title="全局搜索篇目、招式或命令 (Ctrl+K)">
+        <span data-ic="search" data-ic-cls="ic-sm"></span>
+        <span>速搜</span>
+        <span class="cmdk-kbd">Ctrl K</span>
+      </button>
+      <button class="btn btn-xs btn-icon mob-cmdk-btn" onclick="openCmdk()" title="全局搜索篇目与招式">
+        <span data-ic="search"></span>
+      </button>
+      <button class="sync-pill idle" id="topSyncPill" title="点击立即双向同步（或配置 GitHub 私有仓库）" onclick="onSyncPillClick()">
+        <span data-ic="cloud" data-ic-cls="ic-sm"></span><span>云同步</span>
+      </button>
+      <span class="stat-pill jade hide-xs" title="今日七部曲完成进度" onclick="switchView('rike')" style="cursor:pointer;">
+        <span data-ic="check-circle" data-ic-cls="ic-sm"></span><span id="topRikeScore">0/7</span>
+      </span>
+      <span class="stat-pill hot hide-sm" title="《毛选》已封存画圈篇数">
+        <span data-ic="target" data-ic-cls="ic-sm"></span><span id="topDoneCount">0</span> 篇
+      </span>
+      <span class="stat-pill hide-sm" title="连续践行天数">
+        <span data-ic="flame" data-ic-cls="ic-sm"></span><span id="topStreak">0</span> 天
+      </span>
+      <button class="btn btn-xs btn-icon" id="btnThemeCycle" onclick="cycleTheme()" title="切换护眼主题（纸感 / 松烟绿 / 深夜）">
+        <span data-ic="sun"></span>
+      </button>
+      <button class="btn btn-xs" id="btnSettings" onclick="openSettingsModal()" title="外观、云同步与 AI 设置">
+        <span data-ic="settings" data-ic-cls="ic-sm"></span><span class="settings-lbl">设置</span>
+      </button>
     </div>
   </div>
 </header>
@@ -65,28 +100,32 @@
 <section id="view-study" class="view">
   <div class="workspace" id="workspaceGrid">
 
-    <!-- LEFT PANE: CATALOG (我的分类 / 全七卷) -->
+    <!-- LEFT PANE: CATALOG -->
     <aside class="pane-left" id="paneLeft">
       <div class="mob-drawer-head">
-        <strong>📚 文章目录</strong>
-        <button class="btn btn-xs btn-ghost" onclick="closeMobileDrawers()">✕ 关闭</button>
+        <strong>文章目录</strong>
+        <button class="btn btn-xs btn-ghost" onclick="closeMobileDrawers()">关闭</button>
       </div>
       <div class="cat-top">
         <div class="cat-mode-seg">
-          <button class="active" id="cmCustom" onclick="setCatalogMode('custom')">📂 我的分类</button>
-          <button id="cmAll" onclick="setCatalogMode('all')">📚 全七卷 (387)</button>
+          <button class="active" id="cmCustom" onclick="setCatalogMode('custom')">
+            <span data-ic="folder" data-ic-cls="ic-sm"></span>我的分类
+          </button>
+          <button id="cmAll" onclick="setCatalogMode('all')">
+            <span data-ic="library" data-ic-cls="ic-sm"></span>全七卷 (387)
+          </button>
         </div>
 
-        <!-- 我的分类快捷操作条 -->
         <div class="between" id="customCatBar" style="margin-bottom:7px;">
           <span class="muted" id="customCatSummary">自定义主题书单</span>
-          <button class="btn btn-xs btn-soft" onclick="openCatManagerModal()">＋ 管理分类</button>
+          <button class="btn btn-xs btn-soft" onclick="openCatManagerModal()">
+            <span data-ic="plus" data-ic-cls="ic-sm"></span>管理分类
+          </button>
         </div>
 
-        <!-- 全七卷分卷筛选条 -->
         <div class="vol-chips" id="volChips" style="display:none;"></div>
 
-        <input type="text" id="catSearch" placeholder="🔍 全库搜篇名、分类或招式..." style="padding:5px 9px; font-size:12px;" oninput="renderCatalog()" />
+        <input type="text" id="catSearch" placeholder="搜篇名、分类或招式…" style="padding:5px 9px; font-size:12px;" oninput="renderCatalog()" />
       </div>
       <div class="cat-list" id="catalogList"></div>
     </aside>
@@ -99,17 +138,36 @@
           <button class="btn btn-xs" onclick="adjustFont(-1)" title="缩小字号">A-</button>
           <button class="btn btn-xs" onclick="adjustFont(1)" title="放大字号">A+</button>
           <div class="seg" id="noteModeSeg" title="切换批注显示方式">
-            <button data-nm="bubble" onclick="setNoteDisplayMode('bubble')">🫧 气泡</button>
-            <button data-nm="margin" class="active" onclick="setNoteDisplayMode('margin')">📑 旁批</button>
-            <button data-nm="below" onclick="setNoteDisplayMode('below')">⬇️ 段下</button>
+            <button data-nm="bubble" onclick="setNoteDisplayMode('bubble')">
+              <span data-ic="message" data-ic-cls="ic-sm"></span>气泡
+            </button>
+            <button data-nm="margin" class="active" onclick="setNoteDisplayMode('margin')">
+              <span data-ic="columns" data-ic-cls="ic-sm"></span>旁批
+            </button>
+            <button data-nm="below" onclick="setNoteDisplayMode('below')">
+              <span data-ic="align-bottom" data-ic-cls="ic-sm"></span>段下
+            </button>
           </div>
+          <button class="btn btn-xs" id="btnSentenceMode" onclick="toggleSentenceMode()" title="轻点段落逐句勾选高亮（移动端划词推荐）">
+            <span data-ic="list-checks" data-ic-cls="ic-sm"></span><span>逐句</span>
+          </button>
         </div>
         <div class="flex">
-          <button class="btn btn-xs btn-blue" onclick="openAssignCatModal()" title="将本文加入你的自定义分类">🏷 归入分类</button>
+          <button class="btn btn-xs" id="btnFocusMode" onclick="toggleFocusMode()" title="沉浸专注阅读（快捷键 F）">
+            <span data-ic="maximize" data-ic-cls="ic-sm"></span><span>专注</span>
+          </button>
+          <button class="btn btn-xs btn-blue" onclick="openAssignCatModal()" title="将本文加入你的自定义分类">
+            <span data-ic="tag" data-ic-cls="ic-sm"></span>归入分类
+          </button>
           <span class="badge b-blue" id="readerTypeBadge" style="cursor:pointer;" title="点击切换文章类型（改变第①步先猜引导）" onclick="toggleArticleType()">思想方法篇 ⇄</span>
-          <button class="btn btn-xs btn-soft" onclick="startNewRound()">➕ 新一轮画圈</button>
+          <button class="btn btn-xs btn-soft" onclick="startNewRound()">
+            <span data-ic="plus" data-ic-cls="ic-sm"></span>新一轮
+          </button>
         </div>
       </div>
+
+      <!-- 2px Slim Reading Progress Bar -->
+      <div class="read-progress-track"><div class="read-progress-bar" id="readProgressBar"></div></div>
 
       <div class="reader-scroll" id="readerScroll">
         <article class="article-canvas" id="articleCanvas"></article>
@@ -119,8 +177,8 @@
     <!-- RIGHT PANE: 4-STEP STUDY WORKBENCH -->
     <aside class="pane-right" id="paneRight">
       <div class="mob-drawer-head">
-        <strong>✍️ 四步精读工作台</strong>
-        <button class="btn btn-xs btn-ghost" onclick="closeMobileDrawers()">✕ 关闭</button>
+        <strong>四步精读工作台</strong>
+        <button class="btn btn-xs btn-ghost" onclick="closeMobileDrawers()">关闭</button>
       </div>
       <div class="right-sticky-top">
         <div class="between" style="margin-bottom:8px;">
@@ -130,17 +188,23 @@
               <button class="active" onclick="setTimer(900, this)">15分</button>
               <button onclick="setTimer(300, this)">5分保底</button>
             </div>
-            <button class="btn btn-primary btn-xs" id="tBtn" onclick="toggleTimer()">▶</button>
-            <button class="btn btn-xs btn-ghost" onclick="resetTimer()">↺</button>
+            <button class="btn btn-primary btn-xs" id="tBtn" onclick="toggleTimer()" title="开始/暂停计时">
+              <span data-ic="play" data-ic-cls="ic-sm"></span>
+            </button>
+            <button class="btn btn-xs btn-ghost" onclick="resetTimer()" title="重置计时">
+              <span data-ic="rotate-ccw" data-ic-cls="ic-sm"></span>
+            </button>
           </div>
-          <button class="btn btn-xs btn-amber" onclick="openSwitchBrainModal('')">☕ 2分换脑</button>
+          <button class="btn btn-xs btn-amber" onclick="openSwitchBrainModal('')">
+            <span data-ic="coffee" data-ic-cls="ic-sm"></span>2分换脑
+          </button>
         </div>
         <div class="round-bar" id="roundBar"></div>
       </div>
 
       <div class="right-scroll" id="rightScroll">
         <div class="callout" id="clusterReminder" style="display:none;">
-          <span>🔔 新封存 <strong><span id="clusterNum">3</span> 篇</strong>！建议去做 5 分钟小合拢抽考。</span>
+          <span>新封存 <strong><span id="clusterNum">3</span> 篇</strong>！建议去做 5 分钟小合拢抽考。</span>
           <button class="btn btn-xs btn-amber" onclick="switchView('hub')">去抽考 →</button>
         </div>
 
@@ -149,17 +213,21 @@
           <div class="step-head">
             <div class="step-title"><span class="step-num">1</span> 还原坐标 + 30秒先猜</div>
             <div class="flex">
-              <button class="btn btn-xs" id="btnEditorial" style="display:none;" onclick="fillEditorialNote()">📜 原书题解</button>
-              <button class="btn btn-xs btn-soft" onclick="askBackgroundAI()">🗺 AI背景</button>
+              <button class="btn btn-xs" id="btnEditorial" style="display:none;" onclick="fillEditorialNote()">
+                <span data-ic="scroll" data-ic-cls="ic-sm"></span>原书题解
+              </button>
+              <button class="btn btn-xs btn-soft" onclick="askBackgroundAI()">
+                <span data-ic="sparkles" data-ic-cls="ic-sm"></span>AI背景
+              </button>
             </div>
           </div>
           <div class="field">
             <label>历史坐标 <small>（何时写 / 当时死局 / 反驳谁）</small></label>
-            <textarea id="s1Bg" rows="2" placeholder="可点「原书题解」或「AI背景」快速填入..." oninput="saveRoundField('bg', this.value)"></textarea>
+            <textarea id="s1Bg" rows="2" placeholder="可点「原书题解」或「AI背景」快速填入…" oninput="saveRoundField('bg', this.value)"></textarea>
           </div>
           <div class="field">
             <label id="s1GuessLbl">30秒照镜子：读前我对这话题的直觉与平时毛病？</label>
-            <textarea id="s1Guess" rows="2" placeholder="别急着翻正文！花 30 秒写下第一直觉制造预期差..." oninput="saveRoundField('guess', this.value)"></textarea>
+            <textarea id="s1Guess" rows="2" placeholder="别急着翻正文！花 30 秒写下第一直觉制造预期差…" oninput="saveRoundField('guess', this.value)"></textarea>
           </div>
         </div>
 
@@ -167,7 +235,7 @@
         <div class="step-card">
           <div class="step-head">
             <div class="step-title"><span class="step-num">2</span> 划词眉批 & 随手记</div>
-            <span class="muted">划选原文或点段右 ✍️ 批注</span>
+            <span class="muted">划选原文或逐句勾选</span>
           </div>
 
           <div class="pending-quote-bar" id="pendingQuoteBar">
@@ -180,18 +248,20 @@
           </div>
           <div class="between" style="margin-bottom:10px;">
             <select id="inColor" style="width:auto; padding:3px 7px; font-size:11.5px;">
-              <option value="red">🔴 要害</option>
-              <option value="blue">🔵 质疑</option>
-              <option value="yellow">🟡 联想</option>
-              <option value="none">⚪ 随手记</option>
+              <option value="red">要害（红）</option>
+              <option value="blue">质疑（蓝）</option>
+              <option value="yellow">联想（黄）</option>
+              <option value="none">随手记（灰）</option>
             </select>
-            <button class="btn btn-primary btn-xs" onclick="submitNote()">✍️ 记下批注</button>
+            <button class="btn btn-primary btn-xs" onclick="submitNote()">
+              <span data-ic="pen" data-ic-cls="ic-sm"></span>记下批注
+            </button>
           </div>
 
           <div id="anFeed"></div>
 
           <details id="prevRoundsBox" style="display:none; margin-top:10px; padding-top:8px; border-top:1px dashed var(--border);">
-            <summary>🕰 展开对照我以前读这篇的旧想法</summary>
+            <summary><span data-ic="clock" data-ic-cls="ic-sm"></span>展开对照以前读这篇的旧想法</summary>
             <div id="prevRoundsList" style="margin-top:8px;"></div>
           </details>
         </div>
@@ -200,11 +270,13 @@
         <div class="step-card">
           <div class="step-head">
             <div class="step-title"><span class="step-num">3</span> AI 读书小组（串珠）</div>
-            <button class="btn btn-xs btn-primary" onclick="askStudyGroupAI()">👥 发起讨论</button>
+            <button class="btn btn-xs btn-primary" onclick="askStudyGroupAI()">
+              <span data-ic="users" data-ic-cls="ic-sm"></span>发起讨论
+            </button>
           </div>
           <div class="muted" id="s3BeadInfo" style="margin-bottom:8px;"></div>
           <div class="field">
-            <textarea id="s3Notes" rows="3" placeholder="把 AI 读书小组的纠偏要点、反对派划出的边界、跨篇串珠结论贴在这里..." oninput="saveRoundField('groupNotes', this.value)"></textarea>
+            <textarea id="s3Notes" rows="3" placeholder="把 AI 读书小组的纠偏要点、反对派划出的边界、跨篇串珠结论贴在这里…" oninput="saveRoundField('groupNotes', this.value)"></textarea>
           </div>
         </div>
 
@@ -212,11 +284,13 @@
         <div class="step-card">
           <div class="step-head">
             <div class="step-title"><span class="step-num">4</span> 极简封存 & 画圈</div>
-            <button class="btn btn-xs btn-green" onclick="sealCurrentArticle()">🔴 封存画圈 (⭕)</button>
+            <button class="btn btn-xs btn-green" id="btnSealArticle" onclick="sealCurrentArticle()">
+              <span data-ic="check-circle" data-ic-cls="ic-sm"></span>封存画圈
+            </button>
           </div>
           <div class="field">
             <label>1. 一句话招式 <small>（可复用的底层思维工具）</small></label>
-            <input type="text" id="s4Move" placeholder="用大白话写下这篇留给你的 1 条硬招式..." oninput="saveArtField('move', this.value)" />
+            <input type="text" id="s4Move" placeholder="用大白话写下这篇留给你的 1 条硬招式…" oninput="saveArtField('move', this.value)" />
           </div>
           <div class="field">
             <label>2. 场景触发问句 <small>（现实提醒 + 抽考题目）</small></label>
@@ -224,18 +298,18 @@
           </div>
           <div class="field">
             <label>串珠关联 <small>（选填：与已读哪篇呼应）</small></label>
-            <input type="text" id="s4Beads" placeholder="如：与《反对本本主义》互补..." oninput="saveArtField('beads', this.value)" />
+            <input type="text" id="s4Beads" placeholder="如：与《反对本本主义》互补…" oninput="saveArtField('beads', this.value)" />
           </div>
           <hr class="hr" />
           <details>
-            <summary>🌱 无字之书（现实真用上再随缘补记 · <span id="pracCnt">0</span> 次）</summary>
+            <summary><span data-ic="leaf" data-ic-cls="ic-sm"></span>无字之书（现实用上再随缘补记 · <span id="pracCnt">0</span> 次）</summary>
             <div style="margin-top:8px;">
               <div class="field"><input type="text" id="pracEv" placeholder="现实遇到了什么事？怎么用这篇招式的？" /></div>
               <div class="flex" style="margin-bottom:8px;">
                 <select id="pracRes" style="flex:1; padding:4px 8px; font-size:12px;">
-                  <option value="管用 · 跑通了">✅ 管用 · 跑通了</option>
-                  <option value="部分有效 · 需微调">🟡 部分有效</option>
-                  <option value="失灵 · 踩到边界">⚠️ 踩到边界</option>
+                  <option value="管用 · 跑通了">管用 · 跑通了</option>
+                  <option value="部分有效 · 需微调">部分有效 · 需微调</option>
+                  <option value="失灵 · 踩到边界">失灵 · 踩到边界</option>
                 </select>
                 <button class="btn btn-xs btn-green" onclick="addPractice()">记一笔</button>
               </div>
@@ -252,38 +326,52 @@
 <section id="view-hub" class="view">
   <div class="hub-wrap">
     <div class="hub-card">
-      <div class="between" style="margin-bottom:12px;">
+      <div class="between" style="margin-bottom:10px;">
         <div>
-          <div class="step-title" style="font-size:17px;">🎯 场景问句闭卷抽考（小合拢复盘）</div>
-          <div class="muted">不看篇名、不看原文，只看场景问句，10 秒内逼大脑调出招式！</div>
+          <div class="step-title" style="font-size:17px;">
+            <span data-ic="target" data-ic-cls="ic-md"></span>场景问句闭卷抽考（间隔重复飞轮）
+          </div>
+          <div class="muted">不看篇名、不看原文，只看场景问句，按记忆曲线自动排期复考。</div>
         </div>
         <div class="flex">
-          <button class="btn btn-primary" onclick="startScenarioQuiz()">🎴 开始场景抽考</button>
-          <button class="btn btn-soft" onclick="askClusterAI()">✨ AI 综合情境大考</button>
+          <button class="btn btn-primary" onclick="startScenarioQuiz('due')">
+            <span data-ic="play" data-ic-cls="ic-sm"></span>开始到期复考
+          </button>
+          <button class="btn" onclick="startScenarioQuiz('all')">随机加练</button>
+          <button class="btn btn-soft" onclick="askClusterAI()">
+            <span data-ic="sparkles" data-ic-cls="ic-sm"></span>AI 综合大考
+          </button>
         </div>
       </div>
+      <div class="srs-stats-row" id="srsStatsRow"></div>
       <div id="quizZone"></div>
     </div>
 
     <div class="hub-card">
       <div class="between" style="margin-bottom:12px;">
         <div>
-          <div class="step-title" style="font-size:17px;">🗂 遇事查招 · 《毛选》多篇串珠总表</div>
-          <div class="muted">现实中遇卡点时来这里搜场景，点「⭕ 遇事二读」直接带着问题回到原文！</div>
+          <div class="step-title" style="font-size:17px;">
+            <span data-ic="layers" data-ic-cls="ic-md"></span>遇事查招 · 《毛选》多篇串珠总表
+          </div>
+          <div class="muted">现实遇卡点时来这里搜场景，点「遇事二读」带着问题回到原文。</div>
         </div>
         <div class="flex">
-          <input type="text" id="hubSearch" placeholder="🔍 搜场景、招式、分类或篇名..." style="width:200px;" oninput="renderHubTable()" />
-          <button class="btn" onclick="copyHubMd()">📋 复制总表</button>
-          <button class="btn btn-green" onclick="exportAllMd()">📄 导出完整档案 (.md)</button>
+          <input type="text" id="hubSearch" placeholder="搜场景、招式、分类或篇名…" style="width:200px;" oninput="renderHubTable()" />
+          <button class="btn" onclick="copyHubMd()">
+            <span data-ic="copy" data-ic-cls="ic-sm"></span>复制总表
+          </button>
+          <button class="btn btn-green" onclick="exportAllMd()">
+            <span data-ic="download" data-ic-cls="ic-sm"></span>导出档案 (.md)
+          </button>
         </div>
       </div>
       <div class="table-wrap">
         <table>
           <thead>
             <tr>
-              <th style="width:20%;">篇名 & 分类/画圈</th>
-              <th style="width:28%;">一句话招式</th>
-              <th style="width:28%;">场景触发问句（遇事查它）</th>
+              <th style="width:22%;">篇名 & 复习状态 / 分类</th>
+              <th style="width:27%;">一句话招式</th>
+              <th style="width:27%;">场景触发问句（遇事查它）</th>
               <th style="width:14%;">批注 / 串珠 / 实修</th>
               <th style="width:10%;">操作</th>
             </tr>
@@ -303,23 +391,36 @@
     <div class="rike-hero">
       <div class="between" style="align-items:flex-start;">
         <div>
-          <div class="flex" style="margin-bottom:4px;">
+          <div class="flex" style="margin-bottom:5px;">
             <span class="badge b-red">整体迁移 · 以楔除楔</span>
-            <span class="badge b-green" id="rkStageBadge">第 1 天 · 筑基期（0–70天）</span>
+            <span class="badge b-green" id="rkStageBadge">已实修 0 天 · 筑基期（0–70天）</span>
             <span class="badge b-blue" id="rkModeBadge">通行版 · 重生誓言</span>
           </div>
           <div class="rike-belief" id="rkBeliefText">核心信念：彻底告别过去，活出全新生命</div>
           <div class="muted" id="rkGoalPreview">合七为一，扶正为本——用健康有序的新生命系统替代旧有惯性，不刻意对抗却自然稳固。</div>
         </div>
         <div class="flex">
-          <button class="btn btn-sm" onclick="openRikeStdModal()">📋 设定《日课标准》与目标</button>
-          <button class="btn btn-sm btn-green" onclick="copyTodayRikeDiary()">📋 复制今日日课日记</button>
+          <button class="btn btn-sm" onclick="openRikeStdModal()">
+            <span data-ic="sliders" data-ic-cls="ic-sm"></span>日课标准与目标
+          </button>
+          <button class="btn btn-sm btn-green" onclick="copyTodayRikeDiary()">
+            <span data-ic="copy" data-ic-cls="ic-sm"></span>复制今日日记
+          </button>
         </div>
       </div>
-      <div class="stage-bar-wrap"><div class="stage-bar-fill" id="rkStageFill" style="width:2%;"></div></div>
+      <div class="stage-bar-wrap"><div class="stage-bar-fill" id="rkStageFill" style="width:3%;"></div></div>
       <div class="between muted" style="font-size:11.5px;">
-        <span id="rkStageProgressTxt">累计已践行 0 天日课（70天筑基 → 360天小成 → 3年巩固保任）</span>
+        <span id="rkStageProgressTxt">累计扎实落实 0 天日课（70天筑基 → 360天小成 → 巩固保任）</span>
         <span>原则：宽严适当 · 稳定持久 · 血诚落实</span>
+      </div>
+
+      <!-- 到期《毛选》抽考提醒（当有到期篇目时自动显示） -->
+      <div class="rike-due-bar" id="rkDueBar">
+        <span class="flex" style="gap:6px;">
+          <span data-ic="target" data-ic-cls="ic-sm"></span>
+          <span id="rkDueTxt">今日有到期《毛选》抽考篇目</span>
+        </span>
+        <button class="btn btn-xs btn-primary" onclick="startDueReviewFromRike()">去抽考 →</button>
       </div>
     </div>
 
@@ -329,21 +430,38 @@
         <div class="hub-card" style="padding:18px;">
           <div class="between" style="margin-bottom:12px;">
             <div class="flex">
-              <div class="step-title" style="font-size:17px;">☀️ 日课日记</div>
+              <div class="step-title" style="font-size:17px;">
+                <span data-ic="sun" data-ic-cls="ic-md"></span>日课日记
+              </div>
               <input type="date" id="rkDatePicker" style="width:auto; padding:4px 8px; font-size:12.5px;" onchange="selectRikeDate(this.value)" />
               <button class="btn btn-xs" onclick="selectRikeDate(todayStr())">回今天</button>
             </div>
             <div class="flex">
-              <span class="badge b-green" id="rkTodayScoreBadge">今日完成 0 / 7</span>
-              <button class="btn btn-xs btn-primary" onclick="saveRikeDay(true)">💾 保存今日日课</button>
+              <button class="minimal-toggle" id="rkMinimalBtn" onclick="toggleMinimalMode()" title="出差/极忙时降量保底，绝不断链">
+                <span data-ic="shield" data-ic-cls="ic-sm"></span><span>极忙保底版</span>
+              </button>
+              <span class="badge b-green" id="rkTodayScoreBadge">今日 0 / 7</span>
+              <span class="autosave-pill" id="rkAutoSavePill">
+                <span data-ic="check" data-ic-cls="ic-sm"></span><span>实时自动保存</span>
+              </span>
             </div>
+          </div>
+
+          <!-- 极忙保底版提示条 -->
+          <div class="minimal-banner" id="rkMinimalBanner">
+            <span class="flex" style="gap:6px;">
+              <span data-ic="shield" data-ic-cls="ic-sm"></span>
+              <span><strong>极忙保底模式</strong>：<span id="rkMinimalStdTxt">允许降量微定投（如 5 分钟阅读 / 10 分钟拉伸），守住底线绝不断链</span></span>
+            </span>
+            <button class="btn btn-xs" onclick="toggleMinimalMode()">切回标准版</button>
           </div>
 
           <!-- 日课前提（大厦根基） -->
           <div class="premise-bar" id="rkPremiseBar">
             <label style="display:flex; align-items:center; gap:8px; cursor:pointer; font-weight:700; font-size:13.5px;">
               <input type="checkbox" id="rkPremiseChk" style="width:17px; height:17px; accent-color:var(--green);" onchange="saveRikeDay(false)" />
-              <span>🛡️ 日课前提：<span id="rkPremiseStdTxt">节制上网，远离一切不良信息，晚间无事断网</span></span>
+              <span data-ic="shield" data-ic-cls="ic-sm"></span>
+              <span>日课前提：<span id="rkPremiseStdTxt">节制上网，远离一切不良信息，晚间无事断网</span></span>
             </label>
             <input type="text" id="rkPremiseNote" placeholder="简记今日守住情况（如：无事未刷短视频）" style="max-width:250px; padding:4px 8px; font-size:12px;" oninput="saveRikeDay(false)" />
           </div>
@@ -373,7 +491,7 @@
             </div>
           </div>
 
-          <!-- 2. 健身 -->
+          <!-- 2. 健身（可自由添加勾选运动子项） -->
           <div class="seven-item" id="sItem2">
             <div class="seven-head">
               <label class="seven-check-lbl">
@@ -382,10 +500,19 @@
               </label>
               <span class="std-hint" id="rkStd2">标准：锻炼 30 分钟以上（微汗为宜）</span>
             </div>
-            <input type="text" id="rkN2" placeholder="记录今日锻炼内容与量（如：力量训练45分 / 跑步5公里 / 快走30分 / 固肾功等）" oninput="saveRikeDay(false)" />
+            <div class="mit-box">
+              <div class="mit-list" id="rkFitList"></div>
+              <div class="mit-add-row">
+                <input type="text" id="rkFitInput" placeholder="添加今日健身项（如：力量训练45分 / 跑步5公里 / 固肾功，回车添加）…" style="padding:5px 9px; font-size:12.5px;" />
+                <button type="button" class="btn btn-xs btn-soft" onclick="addRikeCheckItem('fit')">
+                  <span data-ic="plus" data-ic-cls="ic-sm"></span>添加
+                </button>
+              </div>
+            </div>
+            <input type="text" id="rkN2" placeholder="补充记录今日体能状态、体感或心率备注" oninput="saveRikeDay(false)" />
           </div>
 
-          <!-- 3. 读书（与毛选精读板块打通） -->
+          <!-- 3. 读书（可自由添加勾选阅读子项 + 同步今日毛选） -->
           <div class="seven-item" id="sItem3">
             <div class="seven-head">
               <label class="seven-check-lbl">
@@ -394,29 +521,44 @@
               </label>
               <div class="flex">
                 <span class="std-hint" id="rkStd3">标准：精读经典 20–30 分钟</span>
-                <button class="btn btn-xs btn-blue" onclick="syncReadingToRike()">🔄 同步今日《毛选》精读</button>
+                <button class="btn btn-xs btn-blue" onclick="syncReadingToRike()">
+                  <span data-ic="refresh" data-ic-cls="ic-sm"></span>同步今日《毛选》
+                </button>
               </div>
             </div>
-            <input type="text" id="rkN3" placeholder="记录今日读书/课程/练字内容（点右侧按钮可自动同步今日在读书板块的精读与批注）" oninput="saveRikeDay(false)" />
+            <div class="mit-box">
+              <div class="mit-list" id="rkReadList"></div>
+              <div class="mit-add-row">
+                <input type="text" id="rkReadInput" placeholder="添加今日读书/学习项（如：毛选精读 / 专业书20页 / 练字，回车添加）…" style="padding:5px 9px; font-size:12.5px;" />
+                <button type="button" class="btn btn-xs btn-soft" onclick="addRikeCheckItem('read')">
+                  <span data-ic="plus" data-ic-cls="ic-sm"></span>添加
+                </button>
+              </div>
+            </div>
+            <input type="text" id="rkN3" placeholder="补充记录今日读书心得或课程总结" oninput="saveRikeDay(false)" />
           </div>
 
-          <!-- 4. 持诵（通行版重生誓言 / 别行版计数） -->
+          <!-- 4. 持诵 -->
           <div class="seven-item" id="sItem4">
             <div class="seven-head">
               <label class="seven-check-lbl">
                 <input type="checkbox" id="rkC4" onchange="saveRikeDay(false)" />
-                <span id="rkTitle4">四、持诵【宣读誓言 / 静心持诵】</span>
+                <span id="rkTitle4">四、持诵【宣读重生誓言】</span>
               </label>
               <div class="flex">
                 <span class="std-hint" id="rkStd4">标准：早起诚敬宣读《生命重生誓言》一遍</span>
-                <button class="btn btn-xs btn-soft" id="btnTogglePledge" onclick="togglePledgeReader()">📜 展开誓言</button>
+                <button class="btn btn-xs btn-soft" id="btnTogglePledge" onclick="togglePledgeReader()">
+                  <span data-ic="scroll" data-ic-cls="ic-sm"></span>展开誓言
+                </button>
               </div>
             </div>
             <div id="pledgeReaderWrap" style="display:none;">
               <div class="pledge-box" id="pledgeBodyText"></div>
               <div class="between" style="margin-bottom:8px;">
                 <span class="muted">面朝晨光，立定志向，言出必行</span>
-                <button class="btn btn-xs btn-green" onclick="markPledgeRead()">✅ 我已诚敬宣读一遍</button>
+                <button class="btn btn-xs btn-green" onclick="markPledgeRead()">
+                  <span data-ic="check" data-ic-cls="ic-sm"></span>我已诚敬宣读一遍
+                </button>
               </div>
             </div>
             <div id="chantCounterWrap" style="display:none; margin-bottom:8px;" class="flex">
@@ -448,9 +590,25 @@
                 <input type="checkbox" id="rkC6" onchange="saveRikeDay(false)" />
                 <span>六、奋斗【立志奋斗 · 习劳精进】</span>
               </label>
-              <span class="std-hint" id="rkStd6">标准：全力推进主业学习/科研工作 + 洒扫庭除</span>
+              <div class="flex">
+                <span class="std-hint" id="rkStd6">标准：全力推进主业学习/科研工作 + 洒扫庭除</span>
+                <button class="btn btn-xs btn-amber" id="rkMitRolloverBtn" style="display:none;" onclick="rolloverUnfinishedTasks()" title="把未完成的主线任务顺延到明天">
+                  <span data-ic="arrow-right" data-ic-cls="ic-sm"></span>未完顺延至明日
+                </button>
+              </div>
             </div>
-            <input type="text" id="rkN6" placeholder="记录今日核心主业推进、专业提升及洒扫整理等实干产出" oninput="saveRikeDay(false)" />
+
+            <div class="mit-box">
+              <div class="mit-list" id="rkMitList"></div>
+              <div class="mit-add-row">
+                <input type="text" id="rkMitInput" placeholder="添加今日 1–3 件核心主线任务（回车添加）…" style="padding:5px 9px; font-size:12.5px;" />
+                <button type="button" class="btn btn-xs btn-soft" onclick="addRikeCheckItem('mit')">
+                  <span data-ic="plus" data-ic-cls="ic-sm"></span>添加
+                </button>
+              </div>
+            </div>
+
+            <input type="text" id="rkN6" placeholder="补充记录今日核心主业产出、专业提升及洒扫整理等" oninput="saveRikeDay(false)" />
           </div>
 
           <!-- 7. 反省 -->
@@ -461,8 +619,10 @@
                 <span>七、反省【反省修身 · 补差改过】</span>
               </label>
               <div class="flex">
-                <span class="std-hint">凡前六条未含的习气，皆归反省落实</span>
-                <button class="btn btn-xs btn-soft" onclick="askRikeReviewAI()">✨ AI 协助复盘</button>
+                <span class="std-hint" id="rkStd7">凡前六条未含的习气，皆归反省落实</span>
+                <button class="btn btn-xs btn-soft" onclick="askRikeReviewAI()">
+                  <span data-ic="sparkles" data-ic-cls="ic-sm"></span>AI 协助复盘
+                </button>
               </div>
             </div>
 
@@ -470,14 +630,14 @@
               <div class="field" style="margin-bottom:0;">
                 <label>(1) 今日整体状态</label>
                 <select id="rkStatusSel" onchange="saveRikeDay(false)">
-                  <option value="清净稳固 · 落实到位">🟢 清净稳固 · 落实到位</option>
-                  <option value="总体尚可 · 略有松懈">🟡 总体尚可 · 略有松懈</option>
-                  <option value="状态起伏 · 需收心调适">🟠 状态起伏 · 需收心调适</option>
-                  <option value="出现失守 · 平和复盘再起">🔴 出现失守 · 平和复盘再起</option>
+                  <option value="清净稳固 · 落实到位">清净稳固 · 落实到位</option>
+                  <option value="总体尚可 · 略有松懈">总体尚可 · 略有松懈</option>
+                  <option value="状态起伏 · 需收心调适">状态起伏 · 需收心调适</option>
+                  <option value="出现失守 · 平和复盘再起">出现失守 · 平和复盘再起</option>
                 </select>
               </div>
               <div class="field" style="margin-bottom:0;">
-                <label>每日固定自省项 <small>（可在日课标准里自定义）</small></label>
+                <label>每日固定自省项 <small>（可在「日课标准与目标」中自定义）</small></label>
                 <div class="muted" id="rkFixedRulesTxt" style="padding:6px 8px; background:var(--bg); border-radius:6px; border:1px solid var(--border);">力戒久视；节用保身；谨言慎行</div>
               </div>
             </div>
@@ -496,41 +656,64 @@
             <div class="row-2">
               <div class="field" style="margin-bottom:0;">
                 <label>(4) 感恩的人或事</label>
-                <input type="text" id="rkThanks" placeholder="常怀感恩心，化解冷漠与抱怨..." oninput="saveRikeDay(false)" />
+                <input type="text" id="rkThanks" placeholder="常怀感恩心，化解冷漠与抱怨…" oninput="saveRikeDay(false)" />
               </div>
               <div class="field" style="margin-bottom:0;">
                 <label>(5) 明日计划（具体可落地）</label>
-                <input type="text" id="rkTomorrow" placeholder="明天最关键的 1-2 件要事与改进点..." oninput="saveRikeDay(false)" />
+                <input type="text" id="rkTomorrow" placeholder="明天最关键的 1-2 件要事与改进点…" oninput="saveRikeDay(false)" />
               </div>
             </div>
           </div>
 
-          <div class="between" style="margin-top:12px;">
-            <span class="muted">💡 若当天极忙，可按书里“微定投”标准降量保底，绝不断链。</span>
-            <button class="btn btn-primary" onclick="saveRikeDay(true)">💾 保存今日日课日记</button>
+          <div class="between" style="margin-top:10px;">
+            <span class="muted">所有勾选与输入均实时自动保存并按设置静默同步。</span>
+            <button class="btn btn-xs" onclick="copyTodayRikeDiary()">
+              <span data-ic="copy" data-ic-cls="ic-sm"></span>复制今日日记
+            </button>
           </div>
         </div>
       </div>
 
-      <!-- 右侧：视觉月历监督 + 月末总结 + 目标卡 + 扶正祛邪锦囊 -->
+      <!-- 右侧：视觉月历 + 30天短板诊断 + 目标蓝图 + 月末总结 + 应急锦囊 -->
       <div>
         <!-- 视觉监督月历 -->
         <div class="hub-card" style="padding:16px;">
           <div class="cal-head">
-            <button class="btn btn-xs" onclick="shiftCalMonth(-1)">◀</button>
+            <button class="btn btn-xs btn-icon" onclick="shiftCalMonth(-1)" title="上个月">
+              <span data-ic="chevron-left" data-ic-cls="ic-sm"></span>
+            </button>
             <strong style="font-family:var(--serif); font-size:15px;" id="calMonthLabel">2026年12月</strong>
-            <button class="btn btn-xs" onclick="shiftCalMonth(1)">▶</button>
+            <button class="btn btn-xs btn-icon" onclick="shiftCalMonth(1)" title="下个月">
+              <span data-ic="chevron-right" data-ic-cls="ic-sm"></span>
+            </button>
           </div>
           <div class="cal-grid" id="calGrid"></div>
-          <div class="flex muted" style="margin-top:10px; justify-content:center; font-size:11px;">
-            <span>🟩 满7项</span><span>🟢 5-6项</span><span>🟨 1-4项</span><span>🟥 失守复盘</span>
+          <div class="cal-legend">
+            <span><i class="cal-swatch" style="background:var(--green);"></i>满7项</span>
+            <span><i class="cal-swatch" style="background:#5B9F89;"></i>5-6项</span>
+            <span><i class="cal-swatch" style="background:var(--blue);"></i>保底不断链</span>
+            <span><i class="cal-swatch" style="background:#D8B464;"></i>1-4项</span>
+            <span><i class="cal-swatch" style="background:#D96B61;"></i>失守复盘</span>
           </div>
+        </div>
+
+        <!-- 30天薄弱项诊断 -->
+        <div class="hub-card" style="padding:16px;">
+          <div class="between" style="margin-bottom:6px;">
+            <div class="step-title" style="font-size:15px;">
+              <span data-ic="bar-chart" data-ic-cls="ic-sm"></span>近 30 天落实率与短板诊断
+            </div>
+          </div>
+          <div class="muted" id="rkDiagSummary">开始记录日课后自动诊断短板。</div>
+          <div class="diag-list" id="rkDiagList"></div>
         </div>
 
         <!-- 奋斗目标速览 -->
         <div class="hub-card" style="padding:16px;">
           <div class="between" style="margin-bottom:8px;">
-            <div class="step-title" style="font-size:15px;">🧭 立志奋斗 · 阶段蓝图</div>
+            <div class="step-title" style="font-size:15px;">
+              <span data-ic="compass" data-ic-cls="ic-sm"></span>立志奋斗 · 阶段蓝图
+            </div>
             <button class="btn btn-xs btn-ghost" onclick="openRikeStdModal()">修改</button>
           </div>
           <div id="rkGoalsDisplay" style="font-size:12.5px; color:var(--ink-2); line-height:1.7;"></div>
@@ -539,17 +722,19 @@
         <!-- 月末反思总结 -->
         <div class="hub-card" style="padding:16px;">
           <div class="between" style="margin-bottom:8px;">
-            <div class="step-title" style="font-size:15px;">📅 <span id="rkMonthSumTitle">2026-12</span> 月末总结</div>
-            <button class="btn btn-xs btn-green" onclick="saveMonthlySummary()">💾 保存</button>
+            <div class="step-title" style="font-size:15px;">
+              <span data-ic="calendar" data-ic-cls="ic-sm"></span><span id="rkMonthSumTitle">2026-12</span> 月末总结
+            </div>
+            <button class="btn btn-xs btn-green" onclick="saveMonthlySummary()">保存</button>
           </div>
           <div class="muted" id="rkMonthStatsTxt" style="margin-bottom:8px;"></div>
-          <textarea id="rkMonthSummary" rows="4" placeholder="每月末复盘一次：本月整体生存状态（新四域）有何进步？哪条日课最薄弱？下月如何微调“宽严适当”的标准？"></textarea>
+          <textarea id="rkMonthSummary" rows="4" placeholder="每月末复盘一次：本月整体生存状态有何进步？哪条日课最薄弱？下月如何微调“宽严适当”的标准？"></textarea>
         </div>
 
-        <!-- 扶正为本 · 祛邪为末：应急转移锦囊 -->
+        <!-- 扶正为本 · 应急转移锦囊 -->
         <div class="hub-card" style="padding:14px;">
           <details>
-            <summary>⚡ 应急转移锦囊（扶正为本，祛邪为末 · 偶尔一用即放下）</summary>
+            <summary><span data-ic="zap" data-ic-cls="ic-sm"></span>应急转移锦囊（扶正为本，祛邪为末 · 用完即放下）</summary>
             <div class="muted" style="margin-top:6px;">切忌整天盯念头陷入“白熊效应”；念起或烦躁时任选 1 招果断切频道，用完立刻回到正事：</div>
             <div class="eight-grid">
               <div class="eight-chip"><strong>1. 运动法</strong>立刻起身做 20 个俯卧撑/蹲墙功或出门快走</div>
@@ -571,31 +756,38 @@
 
 <!-- MOBILE STUDY FLOATING DOCK -->
 <div class="mob-study-dock" id="mobStudyDock">
-  <button class="btn btn-xs" onclick="openMobileDrawer('left')">☰ 目录</button>
-  <button class="btn btn-xs btn-primary" onclick="openMobileDrawer('right')">✍️ 四步笔记 <span id="mobNoteCnt"></span></button>
+  <button class="btn btn-xs" onclick="openMobileDrawer('left')">
+    <span data-ic="sidebar" data-ic-cls="ic-sm"></span>目录
+  </button>
+  <button class="btn btn-xs" id="mobSentenceBtn" onclick="toggleSentenceMode()">
+    <span data-ic="list-checks" data-ic-cls="ic-sm"></span>逐句
+  </button>
+  <button class="btn btn-xs btn-primary" onclick="openMobileDrawer('right')">
+    <span data-ic="pen" data-ic-cls="ic-sm"></span>笔记 <span id="mobNoteCnt"></span>
+  </button>
 </div>
 
 <!-- MOBILE BOTTOM NAVIGATION BAR -->
 <nav class="mob-bottom-nav" id="mobBottomNav">
   <button class="mob-nav-btn active" data-view="rike" onclick="switchView('rike')">
-    <span class="m-ic">☀️</span><span>日课</span>
+    <span data-ic="sun" data-ic-cls="ic-lg"></span><span>日课</span>
   </button>
   <button class="mob-nav-btn" data-view="study" onclick="switchView('study')">
-    <span class="m-ic">📖</span><span>精读</span>
+    <span data-ic="book" data-ic-cls="ic-lg"></span><span>精读</span>
   </button>
   <button class="mob-nav-btn" data-view="hub" onclick="switchView('hub')">
-    <span class="m-ic">🗂</span><span>抽考</span>
+    <span data-ic="layers" data-ic-cls="ic-lg"></span><span>抽考</span>
   </button>
 </nav>
 
 <!-- FLOATING SELECTION TOOLBAR -->
 <div class="sel-toolbar" id="selToolbar" onmousedown="event.preventDefault()">
-  <button class="sel-btn" onclick="quickHighlight('red')">🔴 要害</button>
-  <button class="sel-btn" onclick="quickHighlight('blue')">🔵 质疑</button>
-  <button class="sel-btn" onclick="quickHighlight('yellow')">🟡 联想</button>
+  <button class="sel-btn" onclick="quickHighlight('red')"><span class="sel-swatch s-red"></span>要害</button>
+  <button class="sel-btn" onclick="quickHighlight('blue')"><span class="sel-swatch s-blue"></span>质疑</button>
+  <button class="sel-btn" onclick="quickHighlight('yellow')"><span class="sel-swatch s-yellow"></span>联想</button>
   <div class="sel-sep"></div>
-  <button class="sel-btn" onclick="highlightAndAnnotate()">✍️ 写眉批</button>
-  <button class="sel-btn" onclick="askAiOnSelection()">☕ 问AI</button>
+  <button class="sel-btn" onclick="highlightAndAnnotate()"><span data-ic="pen" data-ic-cls="ic-sm"></span>写眉批</button>
+  <button class="sel-btn" onclick="askAiOnSelection()"><span data-ic="coffee" data-ic-cls="ic-sm"></span>问AI</button>
 </div>
 
 <!-- FOOTNOTE POPOVER -->
@@ -610,7 +802,7 @@
 <!-- NOTE POPOVER (气泡模式批注浮窗) -->
 <div class="note-popover" id="notePopover">
   <div class="between" style="margin-bottom:8px; border-bottom:1px solid var(--border); padding-bottom:6px;">
-    <strong style="font-size:12.5px; color:var(--green);" id="notePopTitle">💬 段落批注</strong>
+    <strong style="font-size:12.5px; color:var(--green);" id="notePopTitle">段落批注</strong>
     <div class="flex">
       <button class="btn btn-xs btn-soft" id="notePopAddBtn">＋ 写眉批</button>
       <button class="btn btn-xs btn-ghost" onclick="hideNotePopover()">✕</button>
@@ -619,17 +811,58 @@
   <div id="notePopBody"></div>
 </div>
 
+<!-- MODAL: 逐句勾选高亮（移动端/触屏友好） -->
+<div class="backdrop" id="sentenceModal">
+  <div class="modal">
+    <div class="modal-head">
+      <div class="modal-title" id="sentenceModalTitle">逐句勾选高亮</div>
+      <button class="btn btn-xs btn-ghost" onclick="closeModal('sentenceModal')">关闭</button>
+    </div>
+    <div class="muted" style="margin-bottom:8px;">轻点选中 1 句或多句（相邻句会自动合并为整段精准高亮）：</div>
+    <div class="sent-list" id="sentenceListBox"></div>
+    <div class="field">
+      <label>附写眉批（选填）</label>
+      <textarea id="sentNoteInput" rows="2" placeholder="可选：写下你对所选句子的思考、质疑或现实联想…"></textarea>
+    </div>
+    <div class="between" style="margin-top:10px;">
+      <select id="sentColorSelect" style="width:auto; padding:5px 9px; font-size:12.5px;">
+        <option value="red">要害（红）</option>
+        <option value="blue">质疑（蓝）</option>
+        <option value="yellow">联想（黄）</option>
+        <option value="none">仅批注不高亮（灰）</option>
+      </select>
+      <button class="btn btn-primary" onclick="confirmSentenceHighlight()">保存高亮与批注</button>
+    </div>
+  </div>
+</div>
+
+<!-- COMMAND PALETTE (Ctrl+K) -->
+<div class="cmdk-backdrop" id="cmdkBackdrop">
+  <div class="cmdk-box" role="dialog" aria-modal="true" aria-label="全局命令与篇目搜索">
+    <div class="cmdk-input-row">
+      <span data-ic="search" data-ic-cls="ic-md"></span>
+      <input type="text" id="cmdkInput" placeholder="搜索 387 篇篇名、自己写过的招式/问句，或输入命令…" autocomplete="off" oninput="renderCmdkList()" />
+      <span class="cmdk-kbd">ESC</span>
+    </div>
+    <div class="cmdk-list" id="cmdkList"></div>
+    <div class="cmdk-foot">
+      <span>↑ ↓ 切换 · Enter 打开</span>
+      <span>快捷键：Ctrl+K 速搜 · F 专注阅读</span>
+    </div>
+  </div>
+</div>
+
 <!-- MODAL: 自定义分类管理器 -->
 <div class="backdrop" id="catMgrModal">
   <div class="modal">
     <div class="modal-head">
-      <div class="modal-title">📂 管理我的文章分类</div>
-      <button class="btn btn-xs btn-ghost" onclick="closeModal('catMgrModal')">✕ 关闭</button>
+      <div class="modal-title">管理我的文章分类</div>
+      <button class="btn btn-xs btn-ghost" onclick="closeModal('catMgrModal')">关闭</button>
     </div>
     <div class="muted" style="margin-bottom:10px;">按你自己的研究主题自由分类《毛选》387 篇文章（同一篇文章可同时归入多个分类）。</div>
     <div class="flex" style="margin-bottom:12px;">
       <input type="text" id="newCatName" placeholder="新建分类名（如：方法论 / 逆境破局 / 团队管理 / 待精读）" style="flex:1;" />
-      <button class="btn btn-primary" onclick="createCustomCat()">＋ 新建分类</button>
+      <button class="btn btn-primary" onclick="createCustomCat()">新建分类</button>
     </div>
     <div id="catMgrList"></div>
   </div>
@@ -639,13 +872,13 @@
 <div class="backdrop" id="assignCatModal">
   <div class="modal">
     <div class="modal-head">
-      <div class="modal-title" id="assignCatTitle">🏷 归入我的分类</div>
-      <button class="btn btn-xs btn-ghost" onclick="closeModal('assignCatModal')">✕ 关闭</button>
+      <div class="modal-title" id="assignCatTitle">归入我的分类</div>
+      <button class="btn btn-xs btn-ghost" onclick="closeModal('assignCatModal')">关闭</button>
     </div>
     <div id="assignCatList" style="margin-bottom:12px;"></div>
     <hr class="hr" />
     <div class="flex">
-      <input type="text" id="quickNewCatName" placeholder="直接新建一个分类并立刻勾选归入..." style="flex:1;" />
+      <input type="text" id="quickNewCatName" placeholder="直接新建一个分类并立刻勾选归入…" style="flex:1;" />
       <button class="btn btn-soft" onclick="quickCreateAndAssignCat()">新建并归入</button>
     </div>
   </div>
@@ -655,11 +888,11 @@
 <div class="backdrop" id="rikeStdModal">
   <div class="modal">
     <div class="modal-head">
-      <div class="modal-title">📋 制定《修身七部曲》日课标准与奋斗蓝图</div>
-      <button class="btn btn-xs btn-ghost" onclick="closeModal('rikeStdModal')">✕ 关闭</button>
+      <div class="modal-title">制定《修身七部曲》日课标准与奋斗蓝图</div>
+      <button class="btn btn-xs btn-ghost" onclick="closeModal('rikeStdModal')">关闭</button>
     </div>
     <div class="callout green" style="font-size:12px;">
-      原则：量化、具体、<strong>宽严适当、稳定持久</strong>。定好之后就作为每日行为规范，哪怕极忙也可先按“微日课”保底不断链。
+      原则：量化、具体、<strong>宽严适当、稳定持久</strong>。极忙时也可在日课首页一键切「极忙保底版」守底线不断链。
     </div>
 
     <div class="row-2">
@@ -688,6 +921,8 @@
       <div class="field"><label>四、持诵标准</label><input type="text" id="rs4" /></div>
       <div class="field"><label>五、行善标准</label><input type="text" id="rs5" /></div>
       <div class="field"><label>六、奋斗标准</label><input type="text" id="rs6" /></div>
+      <div class="field"><label>七、反省标准</label><input type="text" id="rs7" /></div>
+      <div class="field"><label>极忙保底标准</label><input type="text" id="rsMinimalStd" /></div>
     </div>
 
     <div class="field">
@@ -708,7 +943,7 @@
     </div>
 
     <div class="flex" style="justify-content:flex-end; margin-top:10px;">
-      <button class="btn btn-primary" onclick="saveRikeStd()">💾 保存日课标准</button>
+      <button class="btn btn-primary" onclick="saveRikeStd()">保存日课标准</button>
     </div>
   </div>
 </div>
@@ -718,29 +953,29 @@
   <div class="modal">
     <div class="modal-head">
       <div class="modal-title" id="aiModalTitle">AI 读书小组</div>
-      <button class="btn btn-xs btn-ghost" onclick="closeModal('aiModal')">✕ 关闭</button>
+      <button class="btn btn-xs btn-ghost" onclick="closeModal('aiModal')">关闭</button>
     </div>
     <div id="aiBeadBadge" class="callout green" style="display:none;"></div>
     <div id="aiDirectWrap" style="display:none;">
       <div class="between" style="margin-bottom:6px;">
-        <strong style="font-size:13px; color:var(--green);">🤖 AI 直连回复</strong>
-        <button class="btn btn-xs" onclick="copyText(document.getElementById('aiDirectOut').innerText)">📋 复制</button>
+        <strong style="font-size:13px; color:var(--green);">AI 直连回复</strong>
+        <button class="btn btn-xs" onclick="copyText(document.getElementById('aiDirectOut').innerText)">复制</button>
       </div>
       <div class="ai-direct" id="aiDirectOut"></div>
     </div>
     <div class="between" style="margin-bottom:8px;">
       <span class="muted">专属指令（已自动带入上下文）：</span>
-      <button class="btn btn-primary" onclick="copyCurrentPrompt()">📋 一键复制去问 AI</button>
+      <button class="btn btn-primary" onclick="copyCurrentPrompt()">一键复制去问 AI</button>
     </div>
     <pre class="prompt-pre" id="aiPromptPre"></pre>
     <div id="aiPasteWrap" style="display:none;">
       <hr class="hr" />
       <div class="field">
         <label id="aiPasteLbl">把 AI 的核心回复贴回来，一键保存：</label>
-        <textarea id="aiPasteIn" rows="4" placeholder="粘贴 AI 回复..."></textarea>
+        <textarea id="aiPasteIn" rows="4" placeholder="粘贴 AI 回复…"></textarea>
       </div>
       <div class="flex" style="justify-content:flex-end;">
-        <button class="btn btn-green" onclick="applyAiPaste()">✅ 写入当前记录</button>
+        <button class="btn btn-green" onclick="applyAiPaste()">写入当前记录</button>
       </div>
     </div>
   </div>
@@ -750,16 +985,16 @@
 <div class="backdrop" id="switchModal">
   <div class="modal">
     <div class="modal-head">
-      <div class="modal-title">☕ 读卡壳 / 犯困？2 分钟换脑或拆解</div>
-      <button class="btn btn-xs btn-ghost" onclick="closeModal('switchModal')">✕ 关闭</button>
+      <div class="modal-title">读卡壳 / 犯困？2 分钟换脑或拆解</div>
+      <button class="btn btn-xs btn-ghost" onclick="closeModal('switchModal')">关闭</button>
     </div>
     <div class="field">
       <label>卡住你的原文段落（选填）</label>
-      <textarea id="swText" rows="3" placeholder="留空可直接让 AI 讲这篇文章背后的战史/人物背景换脑..."></textarea>
+      <textarea id="swText" rows="3" placeholder="留空可直接让 AI 讲这篇文章背后的战史/人物背景换脑…"></textarea>
     </div>
     <div class="flex" style="justify-content:flex-end;">
-      <button class="btn btn-amber" onclick="runSwitchBrain('story')">🎭 讲 2 分钟战史/人物换脑</button>
-      <button class="btn btn-primary" onclick="runSwitchBrain('plain')">💡 大白话拆透这段逻辑</button>
+      <button class="btn btn-amber" onclick="runSwitchBrain('story')">讲 2 分钟战史/人物换脑</button>
+      <button class="btn btn-primary" onclick="runSwitchBrain('plain')">大白话拆透这段逻辑</button>
     </div>
   </div>
 </div>
@@ -768,14 +1003,32 @@
 <div class="backdrop" id="settingsModal">
   <div class="modal" style="max-width:720px;">
     <div class="modal-head">
-      <div class="modal-title">⚙️ 云同步、备份与 AI 设置</div>
-      <button class="btn btn-xs btn-ghost" onclick="closeModal('settingsModal')">✕ 关闭</button>
+      <div class="modal-title">外观、云同步与 AI 设置</div>
+      <button class="btn btn-xs btn-ghost" onclick="closeModal('settingsModal')">关闭</button>
+    </div>
+
+    <!-- EYE-CARE THEME SWITCHER -->
+    <div class="field" style="margin-bottom:14px;">
+      <label>外观与护眼主题（仅存本机，互不影响其他设备）</label>
+      <div class="theme-swatches">
+        <button type="button" class="theme-swatch active" data-theme-val="paper" onclick="setTheme('paper')">
+          <span class="theme-dot" style="background:#FCF9F3;"></span><span>温润纸感</span>
+        </button>
+        <button type="button" class="theme-swatch" data-theme-val="sage" onclick="setTheme('sage')">
+          <span class="theme-dot" style="background:#E5EEE8;"></span><span>护眼松烟</span>
+        </button>
+        <button type="button" class="theme-swatch" data-theme-val="dark" onclick="setTheme('dark')">
+          <span class="theme-dot" style="background:#1F2423;"></span><span>深夜墨黑</span>
+        </button>
+      </div>
     </div>
 
     <!-- GITHUB BIDIRECTIONAL SYNC -->
     <div class="gh-box">
       <div class="between" style="margin-bottom:8px;">
-        <div class="step-title" style="font-size:15px;">☁️ GitHub 私有仓库双向同步（电脑 ↔ 手机）</div>
+        <div class="step-title" style="font-size:15px;">
+          <span data-ic="cloud" data-ic-cls="ic-sm"></span>GitHub 私有仓库双向同步（电脑 ↔ 手机）
+        </div>
         <span class="badge b-blue" id="ghStatusBadge">未配置</span>
       </div>
       <div class="muted" style="margin-bottom:10px; line-height:1.55;">
@@ -785,7 +1038,7 @@
       <div class="row-2">
         <div class="field">
           <label>GitHub 用户名（Owner）</label>
-          <input type="text" id="ghOwner" placeholder="例如：your-github-username" autocomplete="off" />
+          <input type="text" id="ghOwner" placeholder="例如：AGAIN1412" autocomplete="off" />
         </div>
         <div class="field">
           <label>私有仓库名（Repo）</label>
@@ -816,37 +1069,37 @@
       </div>
 
       <div class="flex" style="margin-bottom:8px;">
-        <button class="btn btn-primary" onclick="saveAndSyncGitHub()">💾 保存并立即同步</button>
-        <button class="btn btn-blue" onclick="testGitHubConnection()">🔍 测试连接</button>
-        <button class="btn btn-green" onclick="pushMarkdownToGitHub()">📝 顺带推送 Markdown 到仓库</button>
+        <button class="btn btn-primary" onclick="saveAndSyncGitHub()">保存并立即同步</button>
+        <button class="btn btn-blue" onclick="testGitHubConnection()">测试连接</button>
+        <button class="btn btn-green" onclick="pushMarkdownToGitHub()">顺带推送 Markdown 到仓库</button>
       </div>
       <div class="flex" style="padding-top:8px; border-top:1px dashed var(--border);">
-        <button class="btn btn-xs btn-amber" onclick="copySyncTransferCode()" title="把配置打包成一行口令发给自己手机，省去手敲长Token">📋 复制配置口令（发给手机）</button>
-        <button class="btn btn-xs btn-soft" onclick="pasteSyncTransferCode()">📥 粘贴口令秒配</button>
+        <button class="btn btn-xs btn-amber" onclick="copySyncTransferCode()" title="把配置打包成一行口令发给自己手机，省去手敲长Token">复制配置口令（发给手机）</button>
+        <button class="btn btn-xs btn-soft" onclick="pasteSyncTransferCode()">粘贴口令秒配</button>
         <button class="btn btn-xs btn-ghost" onclick="clearGitHubConfig()" style="margin-left:auto;">断开同步</button>
       </div>
     </div>
 
     <hr class="hr" />
     <div class="field">
-      <label>📦 本地备份与导出（随时留一份硬盘存档）</label>
+      <label>本地备份与导出（随时留一份硬盘存档）</label>
       <div class="flex">
-        <button class="btn btn-green" onclick="exportAllMd()">📄 导出读书 Markdown</button>
-        <button class="btn btn-blue" onclick="exportRikeMd()">☀️ 导出日课日记 Markdown</button>
-        <button class="btn" onclick="exportJSON()">⬇️ 全站 JSON 备份</button>
+        <button class="btn btn-green" onclick="exportAllMd()">导出读书 Markdown</button>
+        <button class="btn btn-blue" onclick="exportRikeMd()">导出日课 Markdown</button>
+        <button class="btn" onclick="exportJSON()">全站 JSON 备份</button>
         <label class="btn" style="cursor:pointer;">
-          ⬆️ 导入恢复
+          导入恢复
           <input type="file" accept=".json" style="display:none;" onchange="importJSON(event)" />
         </label>
       </div>
     </div>
     <hr class="hr" />
     <div class="field">
-      <label>🤖 AI 协同模式</label>
+      <label>AI 协同模式</label>
       <select id="cfgMode" onchange="toggleCfgBox()">
-        <option value="prompt">⚡ 默认：一键复制 Prompt 去问 Gemini / AI（免费省心）</option>
-        <option value="gemini">🤖 全自动直连 Google Gemini API</option>
-        <option value="openai">🤖 全自动直连 OpenAI 兼容接口（DeepSeek / OpenAI 等）</option>
+        <option value="prompt">默认：一键复制 Prompt 去问 Gemini / AI（免费省心）</option>
+        <option value="gemini">全自动直连 Google Gemini API</option>
+        <option value="openai">全自动直连 OpenAI 兼容接口（DeepSeek / OpenAI 等）</option>
       </select>
     </div>
     <div id="cfgApiBox" style="display:none; background:var(--bg); padding:12px; border-radius:8px; margin-bottom:12px;">
@@ -860,7 +1113,7 @@
       </div>
     </div>
     <div class="flex" style="justify-content:flex-end;">
-      <button class="btn btn-primary" onclick="saveSettings()">💾 保存 AI 设置</button>
+      <button class="btn btn-primary" onclick="saveSettings()">保存 AI 设置</button>
     </div>
   </div>
 </div>
@@ -871,7 +1124,7 @@
   if (location.protocol === 'file:') {
     var sub = document.getElementById('loadingSub');
     if (sub) {
-      sub.textContent = '⚠️ 模块化工程需通过 HTTP/HTTPS 访问（本地可运行 python -m http.server 8080，或部署至 Cloudflare Pages）';
+      sub.textContent = '模块化工程需通过 HTTP/HTTPS 访问（请双击根目录「启动本地预览.bat」，或访问 GitHub Pages 网址）';
     }
   }
 </script>

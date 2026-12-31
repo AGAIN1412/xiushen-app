@@ -1,5 +1,5 @@
 import { STRICT_ROLE } from './constants.js';
-import { copyText, openModal, closeModal, toast } from './utils.js';
+import { copyText, openModal, closeModal, toast, applyTheme } from './utils.js';
 import {
   getState,
   saveState,
@@ -71,14 +71,14 @@ export function openAiModal({ title, prompt, beadInfo, pasteLabel, onApply }) {
   const settings = getState().settings;
   if (settings.mode !== 'prompt' && settings.key) {
     dw.style.display = 'block';
-    dout.textContent = '⏳ 正在直连 AI...';
+    dout.textContent = '正在直连 AI…';
     callDirectAPI(prompt)
       .then((reply) => {
         dout.textContent = reply;
         if (onApply) document.getElementById('aiPasteIn').value = reply;
       })
       .catch((err) => {
-        dout.textContent = `⚠️ 直连失败（${err.message}），直接点击下方按钮复制去问 Gemini 即可！`;
+        dout.textContent = `直连失败（${err.message}），直接点击下方按钮复制去问 Gemini 即可。`;
       });
   }
 }
@@ -100,7 +100,7 @@ export function applyAiPaste() {
 export function askBackgroundAI() {
   const a = curArt();
   openAiModal({
-    title: `🗺 还原坐标：《${a.t}》`,
+    title: `还原坐标：《${a.t}》`,
     prompt:
       STRICT_ROLE +
       `我准备精读《毛选》中的《${a.t}》（${a.d || a.v}）。请不要剧透结论，只用 200 字以内极简还原：\n1. 何时写、当时面临什么棘手的现实局势/内部问题？\n2. 当时正在争论什么？作者主要在反驳哪种错误倾向或对象？\n3. 读前最容易产生的 1 个现代误读。`,
@@ -115,7 +115,7 @@ export function askBackgroundAI() {
       if (n.status === 'todo' && txt.trim()) n.status = 'reading';
       saveState();
       requestRenderAll();
-      toast('✅ 已写入第①步');
+      toast('已写入第①步历史坐标');
     }
   });
 }
@@ -131,12 +131,12 @@ export function runSwitchBrain(mode) {
   closeModal('switchModal');
   if (mode === 'story') {
     openAiModal({
-      title: '☕ 2 分钟战史/人物换脑',
+      title: '2 分钟战史 / 人物换脑',
       prompt: `我读《毛选·${a.t}》有点犯困卡壳了${txt ? '，尤其是这段：“' + txt + '”' : ''}。请先别讲枯燥理论，用 2 分钟能看完的篇幅，给我讲讲写这篇前后最生动的历史现场、人物交锋或战史故事，帮我换脑接着读。`
     });
   } else {
     openAiModal({
-      title: '💡 大白话拆透原文',
+      title: '大白话拆透原文',
       prompt:
         STRICT_ROLE +
         `我读《毛选·${a.t}》卡在了这段原文：“${txt || '（请填写卡住的段落）'}”。请用大白话帮我把这段话的论证逻辑拆透（200字以内），点出最容易滑过去的字眼和隐含前提。`
@@ -174,10 +174,10 @@ ${itemsText || '（暂无，请围绕这篇文章最核心的分析工具向我�
 3. 自动串珠：${beadLines.length ? '结合【我已读过的篇目索引】，用 2 句话点出这篇与已读哪篇形成了递进、互补或张力。' : '点出这篇在《毛选》方法论里的位置，预告下一篇最适合与谁联动。'}
 4. 极简封存建议：草拟 1 句「一句话招式」和 1 个「场景触发问句」。`;
   openAiModal({
-    title: `👥 AI 读书小组：《${a.t}》`,
+    title: `AI 读书小组：《${a.t}》`,
     prompt,
     beadInfo: beadLines.length
-      ? `🔗 已自动挂载 ${beadLines.length} 篇已读索引 + 本文 ${(r.items || []).length} 条原文批注`
+      ? `已自动挂载 ${beadLines.length} 篇已读索引 + 本文 ${(r.items || []).length} 条原文批注`
       : '',
     pasteLabel: '把 AI 读书小组的纠偏、边界与串珠结论贴回来保存：',
     onApply: (txt) => {
@@ -190,7 +190,7 @@ ${itemsText || '（暂无，请围绕这篇文章最核心的分析工具向我�
       markDateActive();
       saveState();
       requestRenderAll();
-      toast('✅ 小组纪要已保存');
+      toast('小组纪要已保存');
     }
   });
 }
@@ -205,11 +205,11 @@ export function askClusterAI() {
   saveState();
   requestRenderAll();
   openAiModal({
-    title: '✨ 小合拢综合情境大考',
+    title: '小合拢综合情境大考',
     prompt:
       STRICT_ROLE +
       `以下是我已精读封存的《毛选》招式清单：\n${lines.join('\n')}\n\n请编造 1 个真实复杂的现代职场/学业/生活两难场景，逼我同时调用至少 2 篇文章的招式破局。先只出题不给答案，等我作答后再犀利点评。`,
-    beadInfo: `🔗 已载入全部 ${lines.length} 篇已封存招式`
+    beadInfo: `已载入全部 ${lines.length} 篇已封存招式`
   });
 }
 
@@ -218,6 +218,7 @@ export function openSettingsModal() {
   const ghCfg = getGhCfg();
   populateGhInputs();
   updateSyncUI(hasPendingSyncChanges() ? 'pending' : ghCfg.lastSyncAt ? 'synced' : 'idle');
+  applyTheme(state.theme || 'paper');
   document.getElementById('cfgMode').value = state.settings.mode || 'prompt';
   document.getElementById('cfgKey').value = state.settings.key || '';
   document.getElementById('cfgModel').value = state.settings.model || 'gemini-2.5-flash';
@@ -241,5 +242,5 @@ export function saveSettings() {
   };
   saveState();
   closeModal('settingsModal');
-  toast('⚙️ 设置已保存');
+  toast('AI 设置已保存');
 }

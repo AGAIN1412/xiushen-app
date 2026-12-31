@@ -1,4 +1,4 @@
-/* ==================== VIEW 2: 读书串珠 & 抽考 ==================== */
+/* ==================== VIEW 2: 读书串珠 & 间隔重复抽考 ==================== */
 .hub-wrap {
   max-width: 1160px;
   margin: 18px auto 60px;
@@ -11,6 +11,13 @@
   padding: 20px;
   box-shadow: var(--shadow);
   margin-bottom: 18px;
+}
+.srs-stats-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
 }
 .flashcard {
   background: var(--paper);
@@ -61,4 +68,4 @@ th {
   font-weight: 700;
 }
 tr:last-child td { border-bottom: none; }
-tbody tr:hover { background: #FAF6EE; }
+tbody tr:hover { background: var(--row-hover); }
