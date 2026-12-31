@@ -21,6 +21,14 @@ export function formatRikeDiaryText(dStr) {
   const fitLines = fmtSub(d.fitItems);
   const readLines = fmtSub(d.readItems);
   const taskLines = fmtSub(d.tasks);
+  const fixedRules = String(cfg.fixedRules || '')
+    .split(/[；;、\n]+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const fixedMap = d.fixedChecked || {};
+  const fixedLine = fixedRules.length
+    ? fixedRules.map((r) => `${fixedMap[r] ? '[x]' : '[ ]'} ${r}`).join('  ')
+    : '';
   return [
     `《修身七部曲》日课日记${d.minimalMode ? '（极忙保底版）' : ''}`,
     `日期：${dStr} ｜ 完成度：${rikeDayCount(d)}/7`,
@@ -37,6 +45,7 @@ export function formatRikeDiaryText(dStr) {
     ...taskLines,
     '七、反省：',
     `  (1) 状态：${d.status}`,
+    ...(fixedLine ? [`  (固) 自省：${fixedLine}`] : []),
     `  (2) 收获：${d.gain || '—'}`,
     `  (3) 不足：${d.flaw || '—'}`,
     `  (4) 感恩：${d.thanks || '—'}`,
@@ -88,8 +97,10 @@ export function buildReadingMarkdown() {
         note.beads ? `- **跨篇串珠**：${note.beads.replace(/\n/g, '\n  ')}` : '',
         ...(note.rounds || []).flatMap((r) => [
           `#### 第 ${r.round} 读（${r.date}${r.sealed ? ' · 已画圈' : ''}）`,
-          r.bg ? `- **历史坐标**：${r.bg}` : '',
-          r.guess ? `- **读前立问**：${r.guess.replace(/\n/g, '\n  ')}` : '',
+          r.bg
+            ? `- **${!art.bookId || art.bookId === 'maoxuan' ? '历史坐标' : '核心痛点与破误区'}**：${r.bg.replace(/\n/g, '\n  ')}`
+            : '',
+          r.guess ? `- **读前立问与自答**：\n  ${r.guess.replace(/\n/g, '\n  ')}` : '',
           ...(r.items && r.items.length
             ? [
                 '- **原文划线与眉批**：',
@@ -111,7 +122,21 @@ export function buildReadingMarkdown() {
           : []),
         ''
       ])
-      .filter(Boolean)
+      .filter(Boolean),
+    ...(Array.isArray(state.ctLogs) && state.ctLogs.length
+      ? [
+          '',
+          '## 三、遇事审辨档案（批判性思维六问）',
+          ...state.ctLogs.flatMap((c) => [
+            `### ${c.date || ''} · 「${String(c.claim || '').replace(/\n/g, ' ')}」`,
+            c.flags && c.flags.length
+              ? `- **可疑维度**：${c.flags.map((f) => `${f.short}${f.note ? `（${f.note}）` : ''}`).join('；')}`
+              : '',
+            c.verdict ? `- **审辨结论**：\n  ${String(c.verdict).replace(/\n/g, '\n  ')}` : '',
+            ''
+          ]).filter(Boolean)
+        ]
+      : [])
   ].join('\n');
 }
 
@@ -177,6 +202,7 @@ export function importJSON(ev) {
       restored.rike.config = Object.assign(defaultRikeConfig(), restored.rike.config || {});
       if (!Array.isArray(restored.categories)) restored.categories = base.categories;
       if (!Array.isArray(restored.ctLogs)) restored.ctLogs = [];
+      if (!Array.isArray(restored.studySessions)) restored.studySessions = [];
       if (!Array.isArray(restored.deletedIds)) restored.deletedIds = [];
       if (!restored.readPositions || typeof restored.readPositions !== 'object') {
         restored.readPositions = {};

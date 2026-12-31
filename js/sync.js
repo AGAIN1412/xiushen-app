@@ -275,6 +275,24 @@ function mergeRikeDay(ld, rd, localTs, remoteTs, delSet) {
   out.fitItems = mergeRikeCheckList(ld.fitItems, rd.fitItems, delSet, ldt, rdt);
   out.readItems = mergeRikeCheckList(ld.readItems, rd.readItems, delSet, ldt, rdt);
   out.tasks = mergeRikeCheckList(ld.tasks, rd.tasks, delSet, ldt, rdt);
+
+  // Per-rule merge for fixedChecked self-reflection pills
+  const lFx = ld.fixedChecked && typeof ld.fixedChecked === 'object' ? ld.fixedChecked : {};
+  const rFx = rd.fixedChecked && typeof rd.fixedChecked === 'object' ? rd.fixedChecked : {};
+  const outFx = {};
+  new Set([...Object.keys(rFx), ...Object.keys(lFx)]).forEach((rule) => {
+    const kTs = 'fx_' + rule;
+    const lt = Number(lFt[kTs] || 0);
+    const rt = Number(rFt[kTs] || 0);
+    if (lt > 0 || rt > 0) {
+      outFx[rule] = lt >= rt ? !!lFx[rule] : !!rFx[rule];
+      outFt[kTs] = Math.max(lt, rt);
+    } else {
+      outFx[rule] = Boolean(lFx[rule] || rFx[rule]);
+    }
+  });
+  out.fixedChecked = outFx;
+
   out.fieldTs = outFt;
   out.updatedAt = Math.max(ldt, rdt);
   return out;
@@ -578,6 +596,13 @@ export function mergeStates(localS, remoteS) {
   out.ctLogs = Array.from(ctMap.values()).sort((a, b) =>
     String(b.id).localeCompare(String(a.id))
   );
+
+  // Study timer completed sessions union by ID (never double-count or clobber across devices)
+  const sessMap = new Map();
+  [...(remoteS.studySessions || []), ...(localS.studySessions || [])].forEach((s) => {
+    if (s && s.id) sessMap.set(s.id, s);
+  });
+  out.studySessions = Array.from(sessMap.values()).slice(-1000);
 
   // 7. Cross-device reading progress & per-book last-read article merge
   const mergedProgress = mergeTimestampedMap(localS.readProgress, remoteS.readProgress);

@@ -22,6 +22,7 @@ import {
   totalAnnoCount,
   getArticleCategories,
   markDateActive,
+  getStudyMinutesForDate,
   getBeadLines,
   getCurrentView,
   requestRenderAll
@@ -787,6 +788,12 @@ export async function selectArticle(id, skipConfirm = false) {
   if (reciteBlind) toggleReciteBlind(false);
   const gInp = document.getElementById('s1GuessInput');
   if (gInp) gInp.value = '';
+  const pInp = document.getElementById('pracEv');
+  if (pInp) pInp.value = '';
+  const outBox = document.getElementById('s1OutlineBox');
+  if (outBox) outBox.open = false;
+  const pracDet = document.getElementById('pracDetails');
+  if (pracDet) pracDet.open = false;
   clearPendingQuote();
   hideSelToolbar();
   hideFnPopover();
@@ -1355,6 +1362,12 @@ export function renderReader() {
       </nav>`
       : '';
 
+  const charCount = (a.b || []).reduce((sum, raw) => {
+    if (!raw || /^!\[[^\]]*\]\([^)]+\)$/.test(raw)) return sum;
+    return sum + raw.replace(/^(## |> )/, '').replace(/〔\d+〕/g, '').replace(/\s+/g, '').length;
+  }, 0);
+  const estMins = Math.max(1, Math.round(charCount / 420));
+
   canvas.innerHTML = `
     <div class="sentence-mode-hint">
       <span>${icon('list-checks', 'ic-sm')} 逐句勾选模式已开启：轻点任意段落即可按句高亮写眉批，避免与系统复制菜单冲突</span>
@@ -1368,6 +1381,7 @@ export function renderReader() {
         <span class="badge b-amber">${esc(a.v)}</span>
         ${a.p && a.p !== a.v ? `<span class="badge b-green">${esc(a.p)}</span>` : ''}
         <span class="badge b-red">已画圈 ${sealedCount(a.id)} 轮</span>
+        <span class="badge b-muted">约 ${estMins} 分钟 · ${charCount.toLocaleString()} 字</span>
         ${catBadgesHtml}
       </div>
     </div>
@@ -1707,10 +1721,11 @@ const DEFAULT_PRAC_TAGS = ['管用 · 跑通了', '部分有效 · 需微调', '
 
 function autoGrowRightTextareas() {
   autoGrowTextarea(document.getElementById('s1Bg'), 72, 180);
-  autoGrowTextarea(document.getElementById('s1GuessInput'), 34, 120);
+  autoGrowTextarea(document.getElementById('s1GuessInput'), 40, 120);
+  autoGrowTextarea(document.getElementById('s3Notes'), 76, 260);
   autoGrowTextarea(document.getElementById('s4Move'), 76, 260);
   autoGrowTextarea(document.getElementById('s4Trigger'), 56, 180);
-  autoGrowTextarea(document.getElementById('s4Beads'), 36, 140);
+  autoGrowTextarea(document.getElementById('s4Beads'), 40, 140);
   autoGrowTextarea(document.getElementById('pracEv'), 56, 220);
 }
 
@@ -1748,7 +1763,7 @@ function syncGuessTextFromItems(r) {
 }
 
 export function onGuessInput() {
-  autoGrowTextarea(document.getElementById('s1GuessInput'), 34, 120);
+  autoGrowTextarea(document.getElementById('s1GuessInput'), 40, 120);
 }
 
 export function addGuessItem() {
@@ -1770,7 +1785,7 @@ export function addGuessItem() {
   if (n.status === 'todo') n.status = 'reading';
   if (inp) {
     inp.value = '';
-    autoGrowTextarea(inp, 34, 120);
+    autoGrowTextarea(inp, 40, 120);
   }
   saveState();
   renderRightPane();
@@ -1939,6 +1954,7 @@ export async function onPracResChange(sel) {
 
 // ==================== RIGHT PANE: 4-STEP WORKBENCH ====================
 export function renderRightPane() {
+  updateClock();
   const a = curArt();
   if (!a) return;
   const state = getState();
@@ -2212,6 +2228,7 @@ export function saveRoundField(field, val) {
   n.updatedAt = nowTs;
   if (n.status === 'todo' && val.trim()) n.status = 'reading';
   if (field === 'bg') autoGrowTextarea(document.getElementById('s1Bg'), 72, 180);
+  else if (field === 'groupNotes') autoGrowTextarea(document.getElementById('s3Notes'), 76, 260);
   saveState();
 }
 
@@ -2221,7 +2238,7 @@ export function saveArtField(field, val) {
   n.updatedAt = Date.now();
   if (field === 'move') autoGrowTextarea(document.getElementById('s4Move'), 76, 260);
   else if (field === 'triggerQ') autoGrowTextarea(document.getElementById('s4Trigger'), 56, 180);
-  else if (field === 'beads') autoGrowTextarea(document.getElementById('s4Beads'), 36, 140);
+  else if (field === 'beads') autoGrowTextarea(document.getElementById('s4Beads'), 40, 140);
   saveState();
 }
 
@@ -2562,8 +2579,32 @@ export function setTimer(sec, btn) {
 
 export function updateClock() {
   const el = document.getElementById('tDisplay');
-  if (!el) return;
-  el.textContent = `${String(Math.floor(tLeft / 60)).padStart(2, '0')}:${String(tLeft % 60).padStart(2, '0')}`;
+  if (el) {
+    el.textContent = `${String(Math.floor(tLeft / 60)).padStart(2, '0')}:${String(tLeft % 60).padStart(2, '0')}`;
+  }
+  const minsBadge = document.getElementById('tTodayMins');
+  if (minsBadge) {
+    const mins = getStudyMinutesForDate(todayStr());
+    minsBadge.style.display = mins > 0 ? 'inline-flex' : 'none';
+    if (mins > 0) minsBadge.textContent = `今日 ${mins}分`;
+  }
+}
+
+export function recordStudyTimerCompletion(minsOverride) {
+  const mins = Math.max(1, Number(minsOverride) || Math.round(tTotal / 60));
+  const state = getState();
+  if (!Array.isArray(state.studySessions)) state.studySessions = [];
+  const today = todayStr();
+  state.studySessions.push({
+    id: `tm_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    date: today,
+    mins
+  });
+  markDateActive(today);
+  saveState();
+  updateClock();
+  const totalToday = getStudyMinutesForDate(today);
+  toast(`本段 ${mins} 分钟攻读完成！今日已累计 ${totalToday} 分钟`);
 }
 
 function tickTimer() {
@@ -2577,7 +2618,7 @@ function tickTimer() {
     const btn = document.getElementById('tBtn');
     if (btn) btn.innerHTML = icon('play', 'ic-sm');
     playChime();
-    toast('本段保底攻读时间到！');
+    recordStudyTimerCompletion();
   }
 }
 

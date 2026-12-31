@@ -263,7 +263,11 @@ ${flaggedLines.length ? `【我初步怀疑出问题的维度】：\n${flaggedLi
     pasteLabel: '把 AI 审辨结论贴回「审辨结论」框（再点存入档案即可保存）：',
     onApply: (txt) => {
       const el = document.getElementById('ctVerdictInput');
-      if (el) el.value = (el.value.trim() ? el.value.trim() + '\n\n' : '') + txt;
+      if (el) {
+        el.value = (el.value.trim() ? el.value.trim() + '\n\n' : '') + txt;
+        el.style.height = 'auto';
+        el.style.height = Math.min(280, Math.max(64, el.scrollHeight + 2)) + 'px';
+      }
       toast('已贴回审辨结论框，点「存入审辨档案」即可归档');
     }
   });

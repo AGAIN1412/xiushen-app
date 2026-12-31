@@ -162,6 +162,7 @@ export function blankRikeDay() {
     fitItems: [],
     readItems: [],
     tasks: [],
+    fixedChecked: {},
     fieldTs: {},
     c1: false,
     sleepTime: '',
@@ -220,6 +221,7 @@ export function defaultState() {
     ],
     notes: {},
     ctLogs: [],
+    studySessions: [],
     rike: {
       config: defaultRikeConfig(),
       days: {},
@@ -241,6 +243,7 @@ function loadInitialState() {
       merged.rike.config = Object.assign(defaultRikeConfig(), merged.rike.config || {});
       if (!Array.isArray(merged.categories)) merged.categories = base.categories;
       if (!Array.isArray(merged.ctLogs)) merged.ctLogs = [];
+      if (!Array.isArray(merged.studySessions)) merged.studySessions = [];
       if (!Array.isArray(merged.deletedIds)) merged.deletedIds = [];
       if (!merged.readPositions || typeof merged.readPositions !== 'object') merged.readPositions = {};
       if (!merged.readProgress || typeof merged.readProgress !== 'object') merged.readProgress = {};
@@ -485,12 +488,20 @@ export function rikeDayCount(dayObj) {
   return [1, 2, 3, 4, 5, 6, 7].filter((i) => !!dayObj['c' + i]).length;
 }
 
+export function getStudyMinutesForDate(dateStr) {
+  const target = dateStr || todayStr();
+  return (state.studySessions || [])
+    .filter((s) => s && s.date === target)
+    .reduce((sum, s) => sum + Math.max(0, Number(s.mins) || 0), 0);
+}
+
 export function getRikeDay(dStr) {
   const raw = state.rike.days[dStr] || {};
   const merged = Object.assign(blankRikeDay(), raw);
   if (!Array.isArray(merged.fitItems)) merged.fitItems = [];
   if (!Array.isArray(merged.readItems)) merged.readItems = [];
   if (!Array.isArray(merged.tasks)) merged.tasks = [];
+  if (!merged.fixedChecked || typeof merged.fixedChecked !== 'object') merged.fixedChecked = {};
   if (!merged.fieldTs || typeof merged.fieldTs !== 'object') merged.fieldTs = {};
   return merged;
 }

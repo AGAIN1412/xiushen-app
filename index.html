@@ -17,12 +17,12 @@
 
   <title>修身 · 时时知非</title>
 
-  <link rel="stylesheet" href="./css/tokens.css?v=25" />
-  <link rel="stylesheet" href="./css/layout.css?v=25" />
-  <link rel="stylesheet" href="./css/study.css?v=25" />
-  <link rel="stylesheet" href="./css/hub.css?v=25" />
-  <link rel="stylesheet" href="./css/rike.css?v=25" />
-  <link rel="stylesheet" href="./css/responsive.css?v=25" />
+  <link rel="stylesheet" href="./css/tokens.css?v=30" />
+  <link rel="stylesheet" href="./css/layout.css?v=30" />
+  <link rel="stylesheet" href="./css/study.css?v=30" />
+  <link rel="stylesheet" href="./css/hub.css?v=30" />
+  <link rel="stylesheet" href="./css/rike.css?v=30" />
+  <link rel="stylesheet" href="./css/responsive.css?v=30" />
 </head>
 <body>
 
@@ -226,7 +226,10 @@
           </button>
         </div>
         <div class="between" style="gap:6px;">
-          <div class="round-bar" id="roundBar"></div>
+          <div class="flex" style="gap:5px; min-width:0; flex-wrap:wrap;">
+            <div class="round-bar" id="roundBar"></div>
+            <span class="badge b-green" id="tTodayMins" style="display:none;" title="今日精读倒计时已累计完成时长"></span>
+          </div>
           <div class="flex" style="gap:3px; flex-shrink:0;">
             <span class="muted" style="font-size:11px;">框内</span>
             <button type="button" class="btn btn-xs" onclick="adjustPaneInputFont(-1)" title="缩小右侧输入框与批注卡片字号">字-</button>
@@ -441,6 +444,26 @@
       </div>
     </details>
 
+    <!-- 全库眉批聚合库（默认折叠，跨书一览要害 / 质疑 / 切己 / 释义） -->
+    <details class="hub-card ct-hub-card" id="hubNotesCard">
+      <summary class="ct-hub-summary">
+        <div class="flex" style="gap:8px; min-width:0;">
+          <span class="step-title" style="font-size:16px;">
+            <span data-ic="pen" data-ic-cls="ic-md"></span>全库眉批聚合
+          </span>
+          <span class="badge b-red" id="hubNotesTotalBadge" style="display:none;">0 条</span>
+        </div>
+        <span class="muted ct-hub-hint">跨书按 要害 / 质疑 / 切己 / 释义 一览全部批注，点任一条直跳原文 ▾</span>
+      </summary>
+      <div class="ct-hub-body">
+        <div class="between" style="margin-bottom:10px; gap:8px;">
+          <div class="an-filter-bar" id="hubNotesFilterBar" style="margin-bottom:0;"></div>
+          <input type="text" id="hubNotesSearch" placeholder="搜眉批、原文划词或篇名…" style="width:210px; padding:4px 9px; font-size:12.5px;" oninput="renderHubNotesWall()" />
+        </div>
+        <div class="hub-notes-grid" id="hubNotesList"></div>
+      </div>
+    </details>
+
     <div class="hub-card">
       <div class="between" style="margin-bottom:12px;">
         <div>
@@ -523,13 +546,19 @@
       <!-- 左侧：今日七部曲落实与日课日记 -->
       <div>
         <div class="hub-card" style="padding:18px;">
-          <div class="between" style="margin-bottom:12px;">
-            <div class="flex">
+          <div class="between" style="margin-bottom:8px;">
+            <div class="flex" style="gap:5px;">
               <div class="step-title" style="font-size:17px;">
                 <span data-ic="sun" data-ic-cls="ic-md"></span>日课日记
               </div>
+              <button type="button" class="btn btn-xs btn-icon" onclick="shiftRikeDate(-1)" title="前一天">
+                <span data-ic="chevron-left" data-ic-cls="ic-sm"></span>
+              </button>
               <input type="date" id="rkDatePicker" style="width:auto; padding:4px 8px; font-size:12.5px;" onchange="selectRikeDate(this.value)" />
-              <button class="btn btn-xs" onclick="selectRikeDate(todayStr())">回今天</button>
+              <button type="button" class="btn btn-xs btn-icon" onclick="shiftRikeDate(1)" title="后一天">
+                <span data-ic="chevron-right" data-ic-cls="ic-sm"></span>
+              </button>
+              <button type="button" class="btn btn-xs" id="rkTodayBtn" style="display:none;" onclick="selectRikeDate(todayStr())">回今天</button>
             </div>
             <div class="flex">
               <button class="minimal-toggle" id="rkMinimalBtn" onclick="toggleMinimalMode()" title="出差/极忙时降量保底，绝不断链">
@@ -540,6 +569,9 @@
                 <span data-ic="check" data-ic-cls="ic-sm"></span><span>实时自动保存</span>
               </span>
             </div>
+          </div>
+          <div class="rike-day-prog-track" title="今日日课七部曲落实进度">
+            <div class="rike-day-prog-fill" id="rkDayProgFill" style="width:0%;"></div>
           </div>
 
           <!-- 极忙保底版提示条 -->
@@ -593,7 +625,12 @@
                 <input type="checkbox" id="rkC2" onchange="saveRikeDay(false)" />
                 <span>二、健身【锻炼养生】</span>
               </label>
-              <span class="std-hint" id="rkStd2">标准：锻炼 30 分钟以上（微汗为宜）</span>
+              <div class="flex">
+                <span class="std-hint" id="rkStd2">标准：锻炼 30 分钟以上（微汗为宜）</span>
+                <button type="button" class="btn btn-xs btn-soft" id="rkCopyPrevFitBtn" style="display:none;" onclick="copyYesterdayChecklist('fit')" title="一键沿用昨日的健身子项">
+                  <span data-ic="copy" data-ic-cls="ic-sm"></span>沿用昨日
+                </button>
+              </div>
             </div>
             <div class="mit-box">
               <div class="mit-list" id="rkFitList"></div>
@@ -616,6 +653,9 @@
               </label>
               <div class="flex">
                 <span class="std-hint" id="rkStd3">标准：精读经典 20–30 分钟</span>
+                <button type="button" class="btn btn-xs btn-soft" id="rkCopyPrevReadBtn" style="display:none;" onclick="copyYesterdayChecklist('read')" title="一键沿用昨日的读书子项">
+                  <span data-ic="copy" data-ic-cls="ic-sm"></span>沿用昨日
+                </button>
                 <button class="btn btn-xs btn-blue" onclick="syncReadingToRike()">
                   <span data-ic="refresh" data-ic-cls="ic-sm"></span>同步今日精读
                 </button>
@@ -737,16 +777,25 @@
             <div class="row-2" style="margin-bottom:8px;">
               <div class="field" style="margin-bottom:0;">
                 <label>(1) 今日整体状态</label>
-                <select id="rkStatusSel" onchange="saveRikeDay(false)">
-                  <option value="清净稳固 · 落实到位">清净稳固 · 落实到位</option>
-                  <option value="总体尚可 · 略有松懈">总体尚可 · 略有松懈</option>
-                  <option value="状态起伏 · 需收心调适">状态起伏 · 需收心调适</option>
-                  <option value="出现失守 · 平和复盘再起">出现失守 · 平和复盘再起</option>
-                </select>
+                <input type="hidden" id="rkStatusSel" value="清净稳固 · 落实到位" />
+                <div class="status-dot-grid" id="rkStatusPills">
+                  <button type="button" class="status-pill st-green" data-val="清净稳固 · 落实到位" title="清净稳固 · 落实到位" onclick="setRikeStatus('清净稳固 · 落实到位')">
+                    <span class="st-dot"></span><span>清净稳固</span>
+                  </button>
+                  <button type="button" class="status-pill st-blue" data-val="总体尚可 · 略有松懈" title="总体尚可 · 略有松懈" onclick="setRikeStatus('总体尚可 · 略有松懈')">
+                    <span class="st-dot"></span><span>总体尚可</span>
+                  </button>
+                  <button type="button" class="status-pill st-amber" data-val="状态起伏 · 需收心调适" title="状态起伏 · 需收心调适" onclick="setRikeStatus('状态起伏 · 需收心调适')">
+                    <span class="st-dot"></span><span>状态起伏</span>
+                  </button>
+                  <button type="button" class="status-pill st-red" data-val="出现失守 · 平和复盘再起" title="出现失守 · 平和复盘再起" onclick="setRikeStatus('出现失守 · 平和复盘再起')">
+                    <span class="st-dot"></span><span>失守复盘</span>
+                  </button>
+                </div>
               </div>
               <div class="field" style="margin-bottom:0;">
-                <label>每日固定自省项 <small>（可在「日课标准与目标」中自定义）</small></label>
-                <div class="muted" id="rkFixedRulesTxt" style="padding:6px 8px; background:var(--bg); border-radius:6px; border:1px solid var(--border);">力戒久视；节用保身；谨言慎行</div>
+                <label>每日固定自省项 <small>（点击打勾 · 可在「日课标准与目标」自定义）</small></label>
+                <div class="fixed-rules-pills" id="rkFixedRulesPills"></div>
               </div>
             </div>
 
@@ -803,6 +852,7 @@
             <span><i class="cal-swatch" style="background:#D8B464;"></i>1-4项</span>
             <span><i class="cal-swatch" style="background:#D96B61;"></i>失守复盘</span>
           </div>
+          <div class="cal-preview-strip" id="calPreviewStrip"></div>
         </div>
 
         <!-- 30天薄弱项诊断 -->
@@ -1287,6 +1337,6 @@
     }
   }
 </script>
-<script type="module" src="./js/main.js?v=25"></script>
+<script type="module" src="./js/main.js?v=30"></script>
 </body>
 </html>

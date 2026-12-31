@@ -401,3 +401,157 @@
   display: block;
   font-size: 12px;
 }
+
+/* Clickable Fixed Self-Reflection Rule Pills */
+.fixed-rules-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding: 5px 7px;
+  background: var(--bg);
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  min-height: 34px;
+  align-items: center;
+}
+.fixed-rule-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--border-2);
+  background: var(--card);
+  color: var(--ink-2);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.14s;
+}
+.fixed-rule-pill:hover {
+  border-color: var(--green);
+  color: var(--green);
+}
+.fixed-rule-pill.checked {
+  background: var(--green-bg);
+  border-color: rgba(39, 92, 78, 0.42);
+  color: var(--green);
+}
+
+/* Color-Dot Daily Status Pills */
+.status-dot-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+}
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 9px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--ink-2);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.14s;
+}
+.status-pill:hover {
+  border-color: var(--border-2);
+  background: var(--bg);
+}
+.st-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.status-pill.st-green .st-dot { background: var(--green); }
+.status-pill.st-blue .st-dot { background: var(--blue); }
+.status-pill.st-amber .st-dot { background: var(--amber); }
+.status-pill.st-red .st-dot { background: var(--red); }
+.status-pill.active {
+  border-width: 1.5px;
+  font-weight: 700;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.06);
+}
+.status-pill.active::after {
+  content: '✓';
+  margin-left: auto;
+  font-size: 11px;
+  font-weight: 700;
+}
+.status-pill.active.st-green {
+  background: var(--green-bg);
+  border-color: var(--green);
+  color: var(--green);
+}
+.status-pill.active.st-blue {
+  background: var(--blue-bg);
+  border-color: var(--blue);
+  color: var(--blue);
+}
+.status-pill.active.st-amber {
+  background: var(--amber-hover);
+  border-color: var(--amber);
+  color: var(--amber-ink);
+}
+.status-pill.active.st-red {
+  background: var(--red-bg);
+  border-color: var(--red);
+  color: var(--red-dark);
+}
+
+/* Slim Daily Completion Progress Bar (Things 3 / Fitness feel) */
+.rike-day-prog-track {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--bg-2);
+  overflow: hidden;
+  margin-bottom: 12px;
+}
+.rike-day-prog-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--green-mid);
+  transition: width 0.28s cubic-bezier(0.22, 1, 0.36, 1), background 0.2s;
+}
+.rike-day-prog-fill.full {
+  background: linear-gradient(90deg, var(--green), var(--green-mid));
+}
+.rike-day-prog-fill.minimal {
+  background: var(--blue);
+}
+
+/* Calendar Hover / Selected Day Summary Strip (Daylio feel) */
+.cal-preview-strip {
+  margin-top: 10px;
+  padding: 7px 10px;
+  border-radius: 7px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--ink-2);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.cal-preview-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.cal-preview-gain {
+  color: var(--ink-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

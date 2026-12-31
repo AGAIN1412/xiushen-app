@@ -201,3 +201,42 @@ tbody tr:hover { background: var(--row-hover); }
   line-height: 1.6;
   margin-top: 5px;
 }
+
+/* Cross-Book Annotation Aggregation Wall */
+.hub-notes-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+@media (max-width: 780px) {
+  .hub-notes-grid { grid-template-columns: 1fr; }
+}
+.hub-note-card {
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--border-2);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.hub-note-card.c-red { border-left-color: var(--red); }
+.hub-note-card.c-blue { border-left-color: var(--blue); }
+.hub-note-card.c-yellow { border-left-color: var(--amber); }
+.hub-note-card.c-none { border-left-color: var(--border-2); }
+.hub-note-quote {
+  font-family: var(--serif);
+  font-size: 12.5px;
+  color: var(--ink-2);
+  background: var(--quote-chip-bg);
+  border: 1px solid var(--border);
+  padding: 4px 8px;
+  border-radius: 5px;
+}
+.hub-note-body {
+  font-size: 13.5px;
+  color: var(--ink);
+  white-space: pre-wrap;
+  line-height: 1.6;
+}

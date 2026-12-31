@@ -166,7 +166,13 @@
   .rike-wrap, .hub-wrap { padding: 0 10px; margin-top: 12px; }
   .rike-hero { padding: 14px; }
   .rike-belief { font-size: 17px; }
-  .hub-card { padding: 14px !important; }
+  .hub-card:not(.ct-hub-card) { padding: 14px !important; }
+  .ct-hub-summary { padding: 12px 14px; }
+  .ct-hub-body { padding: 12px 14px 16px; }
+  #hubSearch,
+  #hubNotesSearch {
+    width: 100% !important;
+  }
   .art-title { font-size: 22px; }
   /* Full-width mobile reading: reclaim the 38px desktop right gutter completely */
   .reader-scroll { padding: 14px 14px 136px; }

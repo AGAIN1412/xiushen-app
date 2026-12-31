@@ -101,6 +101,27 @@ function buildCommands() {
       }
     },
     {
+      id: 'cmd_blind',
+      group: '快捷导航与操作',
+      icon: 'eye-off',
+      title: '切换「合卷遮文」闭卷复述（SQ3R）',
+      sub: '遮住正文，凭记忆作答与写合卷扎记',
+      keywords: 'sq3r blind 合卷 遮文 复述 闭卷 recite',
+      run: () => {
+        requestSwitchView('study');
+        cmdHandlers.toggleReciteBlind?.();
+      }
+    },
+    {
+      id: 'cmd_critical',
+      group: '快捷导航与操作',
+      icon: 'shield',
+      title: '打开「遇事审辨 · 批判性思维六问」检验卡',
+      sub: '拆穿新闻、短视频或建议里的偏见与逻辑谬误',
+      keywords: 'critical 批判性思维 审辨 六问 防忽悠 谬误',
+      run: () => cmdHandlers.openCriticalHub?.()
+    },
+    {
       id: 'cmd_theme_paper',
       group: '快捷导航与操作',
       icon: 'sun',

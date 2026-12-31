@@ -134,6 +134,7 @@ import {
   deletePractice,
   setTimer,
   updateClock,
+  recordStudyTimerCompletion,
   toggleTimer,
   resetTimer,
   initStudyListeners
@@ -153,7 +154,10 @@ import {
   saveCriticalRecord,
   editCriticalRecord,
   deleteCriticalRecord,
-  resetCriticalForm
+  resetCriticalForm,
+  setHubNotesFilter,
+  expandAllHubNotes,
+  renderHubNotesWall
 } from './hub.js';
 import {
   renderRikeView,
@@ -162,10 +166,15 @@ import {
   dismissYesterdayPlan,
   toggleMinimalMode,
   addRikeCheckItem,
+  copyYesterdayChecklist,
+  toggleFixedRule,
+  setRikeStatus,
   toggleRikeCheckItem,
   deleteRikeCheckItem,
   rolloverUnfinishedTasks,
   selectRikeDate,
+  shiftRikeDate,
+  previewCalDay,
   saveRikeDay,
   togglePledgeReader,
   markPledgeRead,
@@ -399,6 +408,7 @@ function bindGlobalHandlers() {
     editPractice,
     deletePractice,
     setTimer,
+    recordStudyTimerCompletion,
     toggleTimer,
     resetTimer,
     // Hub
@@ -416,16 +426,24 @@ function bindGlobalHandlers() {
     editCriticalRecord,
     deleteCriticalRecord,
     resetCriticalForm,
+    setHubNotesFilter,
+    expandAllHubNotes,
+    renderHubNotesWall,
     // Rike
     startDueReviewFromRike,
     adoptYesterdayPlan,
     dismissYesterdayPlan,
     toggleMinimalMode,
     addRikeCheckItem,
+    copyYesterdayChecklist,
+    toggleFixedRule,
+    setRikeStatus,
     toggleRikeCheckItem,
     deleteRikeCheckItem,
     rolloverUnfinishedTasks,
     selectRikeDate,
+    shiftRikeDate,
+    previewCalDay,
     saveRikeDay,
     togglePledgeReader,
     markPledgeRead,
@@ -516,6 +534,18 @@ async function initApp() {
     },
     toggleFocusMode,
     toggleSentenceMode,
+    toggleReciteBlind,
+    openCriticalHub: () => {
+      switchView('hub');
+      const card = document.getElementById('ctHubCard');
+      if (card) {
+        card.open = true;
+        setTimeout(() => {
+          card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          document.getElementById('ctClaimInput')?.focus();
+        }, 40);
+      }
+    },
     setTheme,
     onSyncPillClick,
     openSettingsModal,

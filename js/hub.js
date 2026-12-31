@@ -28,6 +28,8 @@ let quizQ = [];
 let quizI = 0;
 let quizRev = false;
 let quizFuzzySet = new Set();
+let hubNotesColorFilter = 'all';
+let hubNotesShowAll = false;
 
 export function renderQuizIdle() {
   const ready = getQuizEligibleArticles();
@@ -136,7 +138,9 @@ export function renderQuizCard() {
     return;
   }
   const { art, note } = quizQ[quizI];
-  const latestItem = note.rounds[note.rounds.length - 1]?.items?.[0];
+  const latestRound = note.rounds[note.rounds.length - 1];
+  const latestItem = latestRound?.items?.[0];
+  const answeredQA = (latestRound?.guessItems || []).filter((q) => q && q.answer && q.answer.trim());
   const curLvl = Number(note.reviewLevel || 0);
   const nextIfKnown = SRS_INTERVALS[Math.min(curLvl, SRS_INTERVALS.length - 1)];
 
@@ -155,6 +159,11 @@ export function renderQuizCard() {
           <p><strong>对应篇目：</strong>${art.bookTitle ? `《${esc(art.bookTitle)}》· ` : ''}《${esc(art.t)}》（${esc(art.d || art.v)} · 已画圈 ${sealedCount(art.id)} 轮）</p>
           <p style="white-space:pre-wrap;"><strong>合卷扎记：</strong>${esc(note.move || '（未填）')}</p>
           ${note.beads ? `<p style="white-space:pre-wrap;"><strong>跨篇串珠：</strong>${esc(note.beads)}</p>` : ''}
+          ${
+            answeredQA.length
+              ? `<p style="white-space:pre-wrap;"><strong>读前立问自答：</strong>\n${answeredQA.map((q) => `问：${esc(q.text)}\n答：${esc(q.answer)}`).join('\n')}</p>`
+              : ''
+          }
           ${latestItem ? `<p style="white-space:pre-wrap;"><strong>当时批注：</strong>${latestItem.quote ? '「' + esc(latestItem.quote) + '」' : ''}${esc(latestItem.text)}</p>` : ''}
         </div>
         <div class="flex" style="justify-content:center;">
@@ -175,6 +184,7 @@ export function setHubBookFilter(bookId) {
 
 export function renderHubTable() {
   renderCriticalHub();
+  renderHubNotesWall();
   const state = getState();
   const books = getBooks();
   const allTouched = getTouchedArticles();
@@ -442,4 +452,128 @@ export function deleteCriticalRecord(id) {
       toast('已恢复审辨记录');
     }
   });
+}
+
+// ==================== 全库眉批聚合库（跨书按四色筛选与直跳） ====================
+export function setHubNotesFilter(colorKey) {
+  hubNotesColorFilter = colorKey || 'all';
+  hubNotesShowAll = false;
+  renderHubNotesWall();
+}
+
+export function expandAllHubNotes() {
+  hubNotesShowAll = true;
+  renderHubNotesWall();
+}
+
+export function renderHubNotesWall() {
+  const state = getState();
+  const corpusMap = getCorpusMap();
+  const allNotes = [];
+
+  Object.keys(state.notes || {}).forEach((artId) => {
+    const n = state.notes[artId];
+    const art = corpusMap[artId];
+    if (!n || !art) return;
+    (n.rounds || []).forEach((rd) => {
+      (rd.items || []).forEach((it) => {
+        if (!it || (!(it.text || '').trim() && !(it.quote || '').trim())) return;
+        allNotes.push({
+          artId,
+          artTitle: art.t,
+          bookShort: art.bookShort || '经典',
+          round: rd.round || 1,
+          paraIdx: typeof it.paraIdx === 'number' ? it.paraIdx : -1,
+          color: it.color || 'none',
+          quote: it.quote || '',
+          text: it.text || '',
+          time: it.time || rd.date || '',
+          sortKey: Number(it.updatedAt || 0) || Number(String(it.id || '').replace(/\D+/g, '')) || 0
+        });
+      });
+    });
+  });
+
+  allNotes.sort((a, b) => b.sortKey - a.sortKey);
+
+  const badge = document.getElementById('hubNotesTotalBadge');
+  if (badge) {
+    badge.style.display = allNotes.length ? 'inline-flex' : 'none';
+    badge.textContent = `${allNotes.length} 条`;
+  }
+
+  const filterBar = document.getElementById('hubNotesFilterBar');
+  const listEl = document.getElementById('hubNotesList');
+  if (!filterBar || !listEl) return;
+
+  const counts = {
+    all: allNotes.length,
+    thought: allNotes.filter((x) => x.color !== 'none').length,
+    red: allNotes.filter((x) => x.color === 'red').length,
+    blue: allNotes.filter((x) => x.color === 'blue').length,
+    yellow: allNotes.filter((x) => x.color === 'yellow').length,
+    none: allNotes.filter((x) => x.color === 'none').length
+  };
+  const pills = [
+    ['all', `全部 ${counts.all}`],
+    ...(counts.none > 0 ? [['thought', `仅思考 ${counts.thought}`]] : []),
+    ['red', `要害 ${counts.red}`],
+    ['blue', `质疑 ${counts.blue}`],
+    ['yellow', `切己 ${counts.yellow}`],
+    ['none', `释义 ${counts.none}`]
+  ];
+  if (!pills.some(([k]) => k === hubNotesColorFilter)) hubNotesColorFilter = 'all';
+  filterBar.innerHTML = pills
+    .map(
+      ([k, lbl]) =>
+        `<button type="button" class="an-filter-chip ${hubNotesColorFilter === k ? 'active' : ''}" onclick="setHubNotesFilter('${k}')">${lbl}</button>`
+    )
+    .join('');
+
+  const q = (document.getElementById('hubNotesSearch')?.value || '').trim().toLowerCase();
+  const filtered = allNotes.filter((it) => {
+    if (hubNotesColorFilter === 'thought' && it.color === 'none') return false;
+    else if (hubNotesColorFilter !== 'all' && hubNotesColorFilter !== 'thought' && it.color !== hubNotesColorFilter) {
+      return false;
+    }
+    if (!q) return true;
+    return [it.artTitle, it.bookShort, it.quote, it.text].some((s) => s.toLowerCase().includes(q));
+  });
+
+  if (!filtered.length) {
+    listEl.innerHTML =
+      '<div class="muted" style="grid-column:1/-1; text-align:center; padding:18px; background:var(--bg); border-radius:8px;">当前筛选下暂无眉批，去「原文精读」划词留痕后这里会自动汇聚。</div>';
+    return;
+  }
+
+  const cMap = { red: ['要害', 'b-red'], blue: ['质疑', 'b-blue'], yellow: ['切己', 'b-amber'], none: ['释义', 'b-muted'] };
+  const limit = hubNotesShowAll ? filtered.length : 40;
+  const shown = filtered.slice(0, limit);
+  listEl.innerHTML =
+    shown
+      .map((it) => {
+        const [cLbl, bCls] = cMap[it.color] || cMap.none;
+        const jumpCall =
+          it.paraIdx >= 0
+            ? `selectArticleAtPara('${it.artId}', ${it.paraIdx})`
+            : `jumpArticle('${it.artId}')`;
+        return `
+      <div class="hub-note-card c-${it.color}">
+        <div class="between" style="gap:6px;">
+          <span class="flex" style="gap:5px; min-width:0;">
+            <span class="badge ${bCls}">${cLbl}</span>
+            <strong style="font-family:var(--serif); font-size:13px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${esc(it.bookShort)}·《${esc(it.artTitle)}》</strong>
+          </span>
+          <button type="button" class="btn btn-xs btn-ghost" onclick="switchView('study'); ${jumpCall};">原文 →</button>
+        </div>
+        ${it.quote ? `<div class="hub-note-quote">“${esc(it.quote)}”</div>` : ''}
+        ${it.text ? `<div class="hub-note-body">${esc(it.text)}</div>` : '<div class="muted">（仅划线）</div>'}
+        <div class="muted" style="font-size:11px;">第${it.round}读${it.paraIdx >= 0 ? ' · 第' + (it.paraIdx + 1) + '段' : ''}${it.time ? ' · ' + esc(it.time) : ''}</div>
+      </div>
+    `;
+      })
+      .join('') +
+    (filtered.length > limit
+      ? `<div style="grid-column:1/-1; text-align:center; padding-top:4px;"><button type="button" class="btn btn-sm" onclick="expandAllHubNotes()">展开其余 ${filtered.length - limit} 条眉批</button></div>`
+      : '');
 }

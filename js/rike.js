@@ -10,6 +10,7 @@ import {
   markDateActive,
   rikeDayCount,
   getRikeDay,
+  getStudyMinutesForDate,
   getDueReviewArticles,
   requestRenderTopStats,
   requestSwitchView
@@ -117,7 +118,7 @@ export function renderRikeView() {
   }
   const minStdEl = document.getElementById('rkMinimalStdTxt');
   if (minStdEl) minStdEl.textContent = cfg.minimalStd || '';
-  document.getElementById('rkFixedRulesTxt').textContent = cfg.fixedRules;
+  renderFixedRulePills(cfg, d);
   document.getElementById('pledgeBodyText').textContent = cfg.pledge;
 
   const isBie = cfg.mode === 'biexing';
@@ -129,6 +130,8 @@ export function renderRikeView() {
   if (isBie) document.getElementById('pledgeReaderWrap').style.display = 'none';
 
   document.getElementById('rkDatePicker').value = rikeSelectedDate;
+  const todayBtn = document.getElementById('rkTodayBtn');
+  if (todayBtn) todayBtn.style.display = rikeSelectedDate === todayStr() ? 'none' : 'inline-flex';
   document.getElementById('rkPremiseChk').checked = !!d.premise;
   document.getElementById('rkPremiseNote').value = d.premiseNote || '';
   document.getElementById('rkPremiseBar').classList.toggle('checked', !!d.premise);
@@ -150,7 +153,7 @@ export function renderRikeView() {
   }
   document.getElementById('rkChantNum').value = d.chantNum || '';
 
-  document.getElementById('rkStatusSel').value = d.status || '清净稳固 · 落实到位';
+  syncStatusPills(d.status || '清净稳固 · 落实到位');
   document.getElementById('rkGain').value = d.gain || '';
   document.getElementById('rkFlaw').value = d.flaw || '';
   document.getElementById('rkThanks').value = d.thanks || '';
@@ -160,6 +163,7 @@ export function renderRikeView() {
   const badge = document.getElementById('rkTodayScoreBadge');
   badge.textContent = `${rikeSelectedDate === todayStr() ? '今日' : rikeSelectedDate.slice(5)} ${score} / 7${d.minimalMode ? ' · 保底' : ''}`;
   badge.className = 'badge ' + (d.minimalMode ? 'b-blue' : 'b-green');
+  updateRikeDayProgress(score, !!d.minimalMode);
 
   document.getElementById('rkGoalsDisplay').innerHTML = `
     <div><strong>• 短期目标：</strong>${esc(cfg.goalShort)}</div>
@@ -296,6 +300,13 @@ function renderRikeChecklist(kind, dayObj) {
     const rollBtn = document.getElementById('rkMitRolloverBtn');
     const unfinished = items.filter((t) => !t.done).length;
     if (rollBtn) rollBtn.style.display = unfinished > 0 ? 'inline-flex' : 'none';
+  } else if (kind === 'fit' || kind === 'read') {
+    const copyBtn = document.getElementById(kind === 'fit' ? 'rkCopyPrevFitBtn' : 'rkCopyPrevReadBtn');
+    if (copyBtn) {
+      const prevDate = offsetStr(-1, rikeSelectedDate);
+      const prevItems = (getState().rike.days[prevDate] || {})[meta.field] || [];
+      copyBtn.style.display = !items.length && prevItems.length > 0 ? 'inline-flex' : 'none';
+    }
   }
 
   if (!items.length) {
@@ -315,6 +326,99 @@ function renderRikeChecklist(kind, dayObj) {
       )
       .join('');
   }
+}
+
+export function copyYesterdayChecklist(kind) {
+  const meta = CHECKLIST_META[kind];
+  if (!meta) return;
+  const prevDate = offsetStr(-1, rikeSelectedDate);
+  const prevItems = (getState().rike.days[prevDate] || {})[meta.field] || [];
+  if (!prevItems.length) {
+    toast('昨日暂无可沿用的条目');
+    return;
+  }
+  const d = getRikeDay(rikeSelectedDate);
+  const existing = new Set((d[meta.field] || []).map((x) => x.text.trim()));
+  const now = Date.now();
+  let added = 0;
+  for (const it of prevItems) {
+    if (d[meta.field].length >= meta.max) break;
+    const txt = (it.text || '').trim();
+    if (!txt || existing.has(txt)) continue;
+    d[meta.field].push({
+      id: `${kind}_${now}_${Math.random().toString(36).slice(2, 6)}`,
+      text: txt,
+      done: false,
+      updatedAt: now
+    });
+    existing.add(txt);
+    added++;
+  }
+  if (!added) {
+    toast('今日已包含昨日全部条目');
+    return;
+  }
+  d.updatedAt = now;
+  getState().rike.days[rikeSelectedDate] = d;
+  saveState();
+  flashAutoSaved();
+  renderRikeChecklist(kind, d);
+  toast(`已沿用昨日 ${added} 项`);
+}
+
+function parseFixedRules(raw) {
+  return String(raw || '')
+    .split(/[；;、\n]+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+function renderFixedRulePills(cfg, dayObj) {
+  const wrap = document.getElementById('rkFixedRulesPills');
+  if (!wrap) return;
+  const rules = parseFixedRules(cfg.fixedRules);
+  if (!rules.length) {
+    wrap.innerHTML = '<span class="muted">可在「日课标准与目标」中添加固定自省项</span>';
+    return;
+  }
+  const map = dayObj.fixedChecked || {};
+  wrap.innerHTML = rules
+    .map((rule, idx) => {
+      const ok = !!map[rule];
+      return `<button type="button" class="fixed-rule-pill ${ok ? 'checked' : ''}" onclick="toggleFixedRule(${idx})">${ok ? '✓' : '○'} ${esc(rule)}</button>`;
+    })
+    .join('');
+}
+
+export function toggleFixedRule(idx) {
+  const state = getState();
+  const rules = parseFixedRules(state.rike.config.fixedRules);
+  const rule = rules[idx];
+  if (!rule) return;
+  const d = getRikeDay(rikeSelectedDate);
+  if (!d.fixedChecked || typeof d.fixedChecked !== 'object') d.fixedChecked = {};
+  const now = Date.now();
+  d.fixedChecked[rule] = !d.fixedChecked[rule];
+  d.fieldTs['fx_' + rule] = now;
+  d.updatedAt = now;
+  state.rike.days[rikeSelectedDate] = d;
+  if (d.fixedChecked[rule]) markDateActive(rikeSelectedDate);
+  saveState();
+  flashAutoSaved();
+  renderFixedRulePills(state.rike.config, d);
+}
+
+function syncStatusPills(val) {
+  const hidden = document.getElementById('rkStatusSel');
+  if (hidden) hidden.value = val;
+  document.querySelectorAll('#rkStatusPills .status-pill').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.val === val);
+  });
+}
+
+export function setRikeStatus(val) {
+  syncStatusPills(val);
+  saveRikeDay(false);
 }
 
 export function addRikeCheckItem(kind) {
@@ -371,6 +475,7 @@ export function toggleRikeCheckItem(kind, itemId) {
   if (badge) {
     badge.textContent = `${rikeSelectedDate === todayStr() ? '今日' : rikeSelectedDate.slice(5)} ${sc} / 7${d.minimalMode ? ' · 保底' : ''}`;
   }
+  updateRikeDayProgress(sc, !!d.minimalMode);
 
   saveState();
   flashAutoSaved();
@@ -469,6 +574,15 @@ export function toggleMinimalMode() {
   );
 }
 
+function updateRikeDayProgress(score, isMinimal) {
+  const fill = document.getElementById('rkDayProgFill');
+  if (!fill) return;
+  const pct = Math.max(0, Math.min(100, Math.round((score / 7) * 100)));
+  fill.style.width = `${pct}%`;
+  fill.classList.toggle('full', score >= 7);
+  fill.classList.toggle('minimal', !!isMinimal && score < 7);
+}
+
 // ==================== DAY CRUD & PLEDGE / SYNC ====================
 export function selectRikeDate(dStr) {
   if (!dStr) return;
@@ -477,6 +591,10 @@ export function selectRikeDate(dStr) {
   calYear = parseInt(parts[0], 10);
   calMonth = parseInt(parts[1], 10) - 1;
   renderRikeView();
+}
+
+export function shiftRikeDate(delta) {
+  selectRikeDate(offsetStr(delta, rikeSelectedDate));
 }
 
 export function saveRikeDay(showMsg) {
@@ -492,6 +610,7 @@ export function saveRikeDay(showMsg) {
     fitItems: prev.fitItems || [],
     readItems: prev.readItems || [],
     tasks: prev.tasks || [],
+    fixedChecked: prev.fixedChecked || {},
     c1: document.getElementById('rkC1').checked,
     sleepTime: document.getElementById('rkSleepTime').value,
     wakeTime: document.getElementById('rkWakeTime').value,
@@ -532,6 +651,7 @@ export function saveRikeDay(showMsg) {
     document.getElementById('sItem' + i).classList.toggle('done', obj['c' + i]);
   }
   const sc = rikeDayCount(obj);
+  updateRikeDayProgress(sc, !!obj.minimalMode);
   const badge = document.getElementById('rkTodayScoreBadge');
   badge.textContent = `${rikeSelectedDate === todayStr() ? '今日' : rikeSelectedDate.slice(5)} ${sc} / 7${obj.minimalMode ? ' · 保底' : ''}`;
 
@@ -592,23 +712,30 @@ export function syncReadingToRike() {
     }
   });
 
-  if (!touchedToday.length) {
-    toast(`在读书板块尚未查到 ${targetDate} 的精读批注记录，你也可以手动添加条目`);
+  const studyMins = getStudyMinutesForDate(targetDate);
+  if (!touchedToday.length && studyMins <= 0) {
+    toast(`在读书板块尚未查到 ${targetDate} 的精读批注或计时记录，你也可以手动添加条目`);
     return;
   }
-  const summary = `精读：${touchedToday.join('、')}`;
+  const parts = [];
+  if (studyMins > 0) parts.push(`专注计时 ${studyMins} 分钟`);
+  if (touchedToday.length) parts.push(touchedToday.join('、'));
+  const summary = `精读：${parts.join(' · ')}`;
   const d = getRikeDay(targetDate);
+  const now = Date.now();
   const existing = (d.readItems || []).find(
     (x) => x.text.startsWith('精读：') || x.text.startsWith('精读《毛选》：')
   );
   if (existing) {
     existing.text = summary;
     existing.done = true;
+    existing.updatedAt = now;
   } else if (d.readItems.length < 8) {
     d.readItems.unshift({
-      id: `read_sync_${Date.now()}`,
+      id: `read_sync_${now}`,
       text: summary,
-      done: true
+      done: true,
+      updatedAt: now
     });
   }
   state.rike.days[targetDate] = d;
@@ -677,14 +804,56 @@ export function renderRikeCalendar() {
 
     const selCls = ds === rikeSelectedDate ? 'selected' : '';
     const subDot = isMin && sc < 7 ? '保' : sc > 0 ? `${sc}/7` : '';
-    html += `<div class="cal-day ${lvl} ${selCls}" onclick="selectRikeDate('${ds}')" title="${ds}：完成 ${sc}/7${isMin ? '（保底版）' : ''}">
+    const doneNames = rec
+      ? RIKE_ITEM_LABELS.filter((_, idx) => !!rec['c' + (idx + 1)]).join('、')
+      : '';
+    const tipParts = [
+      `${ds} · 完成 ${sc}/7${isMin ? '（保底版）' : ''}`,
+      rec && rec.status ? `状态：${rec.status}` : '',
+      doneNames ? `已落实：${doneNames}` : '',
+      rec && rec.gain ? `收获：${rec.gain.slice(0, 36)}${rec.gain.length > 36 ? '…' : ''}` : ''
+    ].filter(Boolean);
+    html += `<div class="cal-day ${lvl} ${selCls}" onclick="selectRikeDate('${ds}')" onmouseenter="previewCalDay('${ds}')" onmouseleave="previewCalDay()" title="${esc(tipParts.join('\n'))}">
       <span>${day}</span>
       ${subDot ? `<span class="cal-dot">${subDot}</span>` : ''}
     </div>`;
   }
   document.getElementById('calGrid').innerHTML = html;
+  previewCalDay(rikeSelectedDate);
   document.getElementById('rkMonthStatsTxt').textContent =
     `本月打卡 ${activeDays} 天 · 满 7 项 ${fullDays} 天${minDays ? ` · 保底 ${minDays} 天` : ''}`;
+}
+
+export function previewCalDay(dStr) {
+  const el = document.getElementById('calPreviewStrip');
+  if (!el) return;
+  const ds = dStr || rikeSelectedDate;
+  const rec = getState().rike.days[ds];
+  const sc = rikeDayCount(rec);
+  if (!rec || (sc === 0 && !rec.gain && !rec.flaw && !rec.premise)) {
+    el.innerHTML = `<div class="cal-preview-head"><span>${esc(ds)}</span><span class="muted">暂无打卡记录</span></div>`;
+    return;
+  }
+  const st = rec.status || '清净稳固 · 落实到位';
+  const dotColor = st.includes('失守')
+    ? 'var(--red)'
+    : st.includes('起伏')
+      ? 'var(--amber)'
+      : st.includes('尚可')
+        ? 'var(--blue)'
+        : 'var(--green)';
+  const shortSt = st.split('·')[0].trim();
+  const snippet = (rec.gain || rec.flaw || rec.n3 || rec.n6 || '').trim();
+  el.innerHTML = `
+    <div class="cal-preview-head">
+      <span class="flex" style="gap:5px;">
+        <span class="st-dot" style="background:${dotColor};"></span>
+        <span>${esc(ds)} · ${esc(shortSt)}</span>
+      </span>
+      <span class="muted">${sc}/7${rec.minimalMode ? ' · 保底' : ''}</span>
+    </div>
+    ${snippet ? `<div class="cal-preview-gain">${esc(snippet)}</div>` : ''}
+  `;
 }
 
 export function renderRikeDiagnostics() {
