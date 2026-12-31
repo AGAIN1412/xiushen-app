@@ -64,16 +64,6 @@ export function getBookById(id) {
   return booksMap[id] || booksList[0] || null;
 }
 
-export function getBookTitle(bookId) {
-  const b = booksMap[bookId];
-  return b ? b.title : '经典书库';
-}
-
-export function getBookShort(bookId) {
-  const b = booksMap[bookId];
-  return b ? b.shortTitle || b.title : '经典';
-}
-
 export function setCorpus(list) {
   corpusList = Array.isArray(list) ? list : [];
   corpusMap = {};
@@ -127,10 +117,6 @@ export function getCorpus() {
 
 export function getCorpusMap() {
   return corpusMap;
-}
-
-export function getArticleById(id) {
-  return corpusMap[id];
 }
 
 export function makeRound(num) {

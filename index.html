@@ -17,12 +17,12 @@
 
   <title>修身 · 时时知非</title>
 
-  <link rel="stylesheet" href="./css/tokens.css?v=15" />
-  <link rel="stylesheet" href="./css/layout.css?v=15" />
-  <link rel="stylesheet" href="./css/study.css?v=15" />
-  <link rel="stylesheet" href="./css/hub.css?v=15" />
-  <link rel="stylesheet" href="./css/rike.css?v=15" />
-  <link rel="stylesheet" href="./css/responsive.css?v=15" />
+  <link rel="stylesheet" href="./css/tokens.css?v=16" />
+  <link rel="stylesheet" href="./css/layout.css?v=16" />
+  <link rel="stylesheet" href="./css/study.css?v=16" />
+  <link rel="stylesheet" href="./css/hub.css?v=16" />
+  <link rel="stylesheet" href="./css/rike.css?v=16" />
+  <link rel="stylesheet" href="./css/responsive.css?v=16" />
 </head>
 <body>
 
@@ -520,7 +520,7 @@
             <input type="text" id="rkN2" placeholder="补充记录今日体能状态、体感或心率备注" oninput="saveRikeDay(false)" />
           </div>
 
-          <!-- 3. 读书（可自由添加勾选阅读子项 + 同步今日毛选） -->
+          <!-- 3. 读书（可自由添加勾选阅读子项 + 同步今日精读） -->
           <div class="seven-item" id="sItem3">
             <div class="seven-head">
               <label class="seven-check-lbl">
@@ -879,14 +879,14 @@
   </div>
 </div>
 
-<!-- MODAL: 自定义分类管理器 -->
+<!-- MODAL: 自定义书单管理器 -->
 <div class="backdrop" id="catMgrModal">
   <div class="modal">
     <div class="modal-head">
-      <div class="modal-title">管理我的文章分类</div>
+      <div class="modal-title">管理我的主题书单</div>
       <button class="btn btn-xs btn-ghost" onclick="closeModal('catMgrModal')">关闭</button>
     </div>
-    <div class="muted" style="margin-bottom:10px;">按你自己的研究主题自由分类《毛选》387 篇文章（同一篇文章可同时归入多个分类）。</div>
+    <div class="muted" style="margin-bottom:10px;">按你自己的研究主题跨书自由归类经典篇目（同一篇文章可同时归入多个书单）。</div>
     <div class="flex" style="margin-bottom:12px;">
       <input type="text" id="newCatName" placeholder="新建分类名（如：方法论 / 逆境破局 / 团队管理 / 待精读）" style="flex:1;" />
       <button class="btn btn-primary" onclick="createCustomCat()">新建分类</button>
@@ -1191,6 +1191,6 @@
     }
   }
 </script>
-<script type="module" src="./js/main.js?v=15"></script>
+<script type="module" src="./js/main.js?v=16"></script>
 </body>
 </html>

@@ -45,6 +45,43 @@ let tEndTs = 0;
 let lastIsMobileViewport = window.innerWidth <= 820;
 let lastPopDragTs = 0;
 let activePopFilterItemId = null;
+let activePopOriginItemId = null;
+
+function formatNoteTime() {
+  const now = new Date();
+  return `${todayStr().slice(5)} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+}
+
+function findNoteItem(id) {
+  for (const rd of curNote().rounds || []) {
+    const found = (rd.items || []).find((x) => x.id === id);
+    if (found) return found;
+  }
+  return null;
+}
+
+function clampPopoverInViewport(pop) {
+  if (!pop || !pop.classList.contains('show')) return;
+  const rect = pop.getBoundingClientRect();
+  const pw = pop.offsetWidth || rect.width || 360;
+  const ph = pop.offsetHeight || rect.height || 180;
+  const left = Math.max(12, Math.min(window.innerWidth - pw - 12, rect.left));
+  const maxTop = Math.max(12, window.innerHeight - Math.min(ph, window.innerHeight - 24) - 12);
+  const top = Math.max(12, Math.min(maxTop, rect.top));
+  pop.style.left = Math.round(left) + 'px';
+  pop.style.top = Math.round(top) + 'px';
+}
+
+function positionPopover(pop, anchorRect, preferLeft) {
+  const pw = pop.offsetWidth || Math.min(400, window.innerWidth - 24);
+  const ph = pop.offsetHeight || 200;
+  const left = Math.max(12, Math.min(window.innerWidth - pw - 12, preferLeft));
+  let top = anchorRect.bottom + 8;
+  if (top + ph > window.innerHeight - 12) top = Math.max(60, anchorRect.top - ph - 8);
+  top = Math.max(12, Math.min(window.innerHeight - Math.min(ph, 120) - 12, top));
+  pop.style.left = Math.round(left) + 'px';
+  pop.style.top = Math.round(top) + 'px';
+}
 
 const isTouchDevice = () => 'ontouchstart' in window || navigator.maxTouchPoints > 0;
 
@@ -841,7 +878,8 @@ export function splitParagraphSentences(cleanText) {
 
 export function onParagraphClick(ev, paraIdx) {
   if (!sentenceMode) return;
-  if (ev.target.closest('button, .fn-ref, mark.hl, .margin-col, .inline-notes')) return;
+  if (ev.target.closest('button, .fn-ref, mark.hl, .margin-col, .inline-notes, .is-figure')) return;
+  if ((curArt()?.b?.[paraIdx] || '').startsWith('![')) return;
   openSentencePicker(paraIdx);
 }
 
@@ -895,8 +933,7 @@ export function confirmSentenceHighlight() {
 
   const n = curNote();
   const r = curRound();
-  const now = new Date();
-  const timeStr = `${todayStr().slice(5)} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+  const timeStr = formatNoteTime();
   const baseTs = Date.now();
 
   if (!pickedIdxs.length) {
@@ -997,14 +1034,7 @@ function renderColorDots(itemId, curColor, popParaIdx) {
 }
 
 export function changeNoteColor(id, newColor, popParaIdx) {
-  let target = null;
-  for (const rd of curNote().rounds || []) {
-    const found = (rd.items || []).find((x) => x.id === id);
-    if (found) {
-      target = found;
-      break;
-    }
-  }
+  const target = findNoteItem(id);
   if (!target) return;
   const nowTs = Date.now();
   target.color = newColor;
@@ -1304,12 +1334,21 @@ export function refreshNotePopoverContent(paraIdx, focusItemId) {
     annotateParagraph(paraIdx);
   };
 
-  const showAllBtnHtml =
-    isSingle && allItems.length > 1
-      ? `<div style="margin-top:8px; text-align:center;">
-          <button type="button" class="btn btn-xs btn-ghost" onclick="refreshNotePopoverContent(${paraIdx}, null)">查看本段全部批注（${allItems.length} 条）</button>
-        </div>`
-      : '';
+  let toggleBtnHtml = '';
+  if (isSingle && allItems.length > 1) {
+    toggleBtnHtml = `<div style="margin-top:8px; text-align:center;">
+      <button type="button" class="btn btn-xs btn-soft" style="width:100%; justify-content:center;" onclick="event.stopPropagation(); refreshNotePopoverContent(${paraIdx}, null)">查看本段全部批注（${allItems.length} 条）</button>
+    </div>`;
+  } else if (
+    !isSingle &&
+    activePopOriginItemId &&
+    allItems.length > 1 &&
+    allItems.some((x) => x.id === activePopOriginItemId)
+  ) {
+    toggleBtnHtml = `<div style="margin-top:8px; text-align:center;">
+      <button type="button" class="btn btn-xs" style="width:100%; justify-content:center;" onclick="event.stopPropagation(); refreshNotePopoverContent(${paraIdx}, '${activePopOriginItemId}')">收起，只看当前划词</button>
+    </div>`;
+  }
 
   document.getElementById('notePopBody').innerHTML =
     items
@@ -1323,38 +1362,35 @@ export function refreshNotePopoverContent(paraIdx, focusItemId) {
       ${it.quote ? `<div class="margin-card-quote">“${esc(it.quote)}”</div>` : ''}
       <div style="white-space:pre-wrap;">${it.text ? esc(it.text) : '<span class="muted">（仅划线，点“改文字”可补写眉批）</span>'}</div>
       <div class="flex" style="justify-content:flex-end; margin-top:5px; gap:3px;">
-        <button class="btn btn-xs btn-ghost" onclick="hideNotePopover(); editNoteText('${it.id}');">改文字</button>
-        <button class="btn btn-xs btn-ghost" onclick="hideNotePopover(); focusNoteItem('${it.id}');">右侧定位</button>
-        <button class="btn btn-xs btn-ghost" onclick="deleteNoteItem('${it.id}', ${it.rIdx}); refreshNotePopoverContent(${paraIdx});">删</button>
+        <button class="btn btn-xs btn-ghost" onclick="event.stopPropagation(); hideNotePopover(); editNoteText('${it.id}');">改文字</button>
+        <button class="btn btn-xs btn-ghost" onclick="event.stopPropagation(); hideNotePopover(); focusNoteItem('${it.id}');">右侧定位</button>
+        <button class="btn btn-xs btn-ghost" onclick="event.stopPropagation(); deleteNoteItem('${it.id}', ${it.rIdx}); refreshNotePopoverContent(${paraIdx});">删</button>
       </div>
     </div>
   `
       )
-      .join('') + showAllBtnHtml;
+      .join('') + toggleBtnHtml;
+
+  clampPopoverInViewport(document.getElementById('notePopover'));
   return true;
 }
 
 export function showNotePopover(ev, paraIdx, focusItemId = null) {
   ev.stopPropagation();
   hideFnPopover();
+  activePopOriginItemId = focusItemId || null;
   if (!refreshNotePopoverContent(paraIdx, focusItemId)) return;
 
   const pop = document.getElementById('notePopover');
   pop.classList.add('show');
   const rect = ev.target.getBoundingClientRect();
   const pw = pop.offsetWidth || Math.min(390, window.innerWidth - 24);
-  const ph = pop.offsetHeight || 220;
-  const preferredLeft = focusItemId ? rect.left : rect.left - pw + 40;
-  const left = Math.max(12, Math.min(window.innerWidth - pw - 12, preferredLeft));
-  let top = rect.bottom + 8;
-  if (top + ph > window.innerHeight - 12) top = Math.max(60, rect.top - ph - 8);
-  top = Math.max(12, Math.min(window.innerHeight - Math.min(ph, 120) - 12, top));
-  pop.style.left = left + 'px';
-  pop.style.top = top + 'px';
+  positionPopover(pop, rect, focusItemId ? rect.left : rect.left - pw + 40);
 }
 
 export function hideNotePopover() {
   activePopFilterItemId = null;
+  activePopOriginItemId = null;
   document.getElementById('notePopover')?.classList.remove('show');
 }
 
@@ -1379,14 +1415,7 @@ export function showFnPopover(ev, key) {
   document.getElementById('fnPopBody').textContent = text;
   pop.classList.add('show');
   const rect = ev.target.getBoundingClientRect();
-  const pw = pop.offsetWidth || Math.min(440, window.innerWidth - 24);
-  const ph = pop.offsetHeight || 160;
-  const left = Math.max(12, Math.min(window.innerWidth - pw - 12, rect.left));
-  let top = rect.bottom + 8;
-  if (top + ph > window.innerHeight - 12) top = Math.max(60, rect.top - ph - 8);
-  top = Math.max(12, Math.min(window.innerHeight - Math.min(ph, 120) - 12, top));
-  pop.style.left = left + 'px';
-  pop.style.top = top + 'px';
+  positionPopover(pop, rect, rect.left);
 }
 
 export function hideFnPopover() {
@@ -1467,12 +1496,10 @@ export function quickHighlight(color) {
   if (!activeSelection) return;
   const n = curNote();
   const r = curRound();
-  const now = new Date();
-  const timeStr = `${todayStr().slice(5)} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
   const nowTs = Date.now();
   const item = {
     id: 'an_' + nowTs,
-    time: timeStr,
+    time: formatNoteTime(),
     date: todayStr(),
     updatedAt: nowTs,
     paraIdx: activeSelection.paraIdx,
@@ -1848,12 +1875,10 @@ export function submitNote() {
   }
   const n = curNote();
   const r = curRound();
-  const now = new Date();
-  const timeStr = `${todayStr().slice(5)} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
   const nowTs = Date.now();
   const item = {
     id: 'an_' + nowTs,
-    time: timeStr,
+    time: formatNoteTime(),
     date: todayStr(),
     updatedAt: nowTs,
     paraIdx: pendingQuote ? pendingQuote.paraIdx : -1,
@@ -1877,14 +1902,7 @@ export function submitNote() {
 }
 
 export async function editNoteText(id) {
-  let target = null;
-  for (const rd of curNote().rounds || []) {
-    const found = (rd.items || []).find((x) => x.id === id);
-    if (found) {
-      target = found;
-      break;
-    }
-  }
+  const target = findNoteItem(id);
   if (!target) return;
   const nv = await showPrompt({
     title: '修改 / 补写眉批',
@@ -2157,6 +2175,8 @@ export function initStudyListeners() {
 
   document.addEventListener('click', (e) => {
     if (Date.now() - lastPopDragTs < 180) return;
+    // If an in-popover button re-rendered and detached itself, ignore as outside-click
+    if (!e.target || !e.target.isConnected) return;
     const pop = document.getElementById('fnPopover');
     if (
       pop?.classList.contains('show') &&
@@ -2170,7 +2190,6 @@ export function initStudyListeners() {
       np?.classList.contains('show') &&
       !np.contains(e.target) &&
       !e.target.closest('.para-note-inline') &&
-      !e.target.closest('.para-note-badge') &&
       !e.target.closest('mark.hl')
     ) {
       hideNotePopover();

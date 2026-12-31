@@ -351,6 +351,8 @@ body.focus-reading .pane-right {
 }
 .article-canvas.sentence-mode .para-wrap:not(.is-heading):not(.is-figure) {
   cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
 }
 .article-canvas.sentence-mode .para-wrap:not(.is-heading):not(.is-figure):hover {
   background: var(--blue-bg);
@@ -515,16 +517,7 @@ body.focus-reading .pane-right {
   transition: opacity 0.15s;
 }
 .para-wrap:hover .para-act,
-.para-act:focus-within,
-.para-act.has-notes {
-  opacity: 1;
-}
-.para-act.has-notes .para-act-btn {
-  opacity: 0;
-  transition: opacity 0.15s;
-}
-.para-wrap:hover .para-act.has-notes .para-act-btn,
-.para-act.has-notes .para-act-btn:focus {
+.para-act:focus-within {
   opacity: 1;
 }
 .para-act-btn {

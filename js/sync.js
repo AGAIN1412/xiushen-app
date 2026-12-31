@@ -277,6 +277,42 @@ function mergeRikeDay(ld, rd, localTs, remoteTs, delSet) {
   return out;
 }
 
+function cleanSingleNote(rawNote, artId, delSet) {
+  const cp = JSON.parse(JSON.stringify(rawNote));
+  cp.rounds = (cp.rounds || []).filter((rd) => !delSet.has(`rd_${artId}_${rd.round}`));
+  cp.rounds.forEach((rd) => {
+    rd.items = (rd.items || []).filter((it) => !delSet.has(it.id));
+  });
+  if (!cp.rounds.length) {
+    cp.rounds = [{ round: 1, date: todayStr(), bg: '', guess: '', items: [], groupNotes: '', sealed: false }];
+  }
+  cp.practices = (cp.practices || []).filter((p) => !delSet.has(p.id));
+  cp.status = deriveArticleStatus(cp);
+  return cp;
+}
+
+function cleanSingleRikeDay(rawDay, delSet) {
+  const cp = Object.assign(blankRikeDay(), JSON.parse(JSON.stringify(rawDay)));
+  cp.fitItems = (cp.fitItems || []).filter((it) => it && !delSet.has(it.id));
+  cp.readItems = (cp.readItems || []).filter((it) => it && !delSet.has(it.id));
+  cp.tasks = (cp.tasks || []).filter((it) => it && !delSet.has(it.id));
+  return cp;
+}
+
+function mergeTimestampedMap(localMap, remoteMap) {
+  const out = {};
+  const lm = localMap || {};
+  const rm = remoteMap || {};
+  new Set([...Object.keys(rm), ...Object.keys(lm)]).forEach((key) => {
+    const lv = lm[key];
+    const rv = rm[key];
+    if (lv && !rv) out[key] = lv;
+    else if (rv && !lv) out[key] = rv;
+    else out[key] = Number(lv.updatedAt || 0) >= Number(rv.updatedAt || 0) ? lv : rv;
+  });
+  return out;
+}
+
 // 结构化无冲突双向合并：notes 按文章 -> 轮次 -> 批注 ID（状态由轮次自动推导）；分类按 updatedAt；rike 同日按字段与子项 ID 细粒度合并
 export function mergeStates(localS, remoteS) {
   if (!remoteS || typeof remoteS !== 'object') return localS;
@@ -345,31 +381,11 @@ export function mergeStates(localS, remoteS) {
     const ln = (localS.notes || {})[artId];
     const rn = (remoteS.notes || {})[artId];
     if (ln && !rn) {
-      const cp = JSON.parse(JSON.stringify(ln));
-      cp.rounds = (cp.rounds || []).filter((rd) => !delSet.has(`rd_${artId}_${rd.round}`));
-      cp.rounds.forEach((rd) => {
-        rd.items = (rd.items || []).filter((it) => !delSet.has(it.id));
-      });
-      if (!cp.rounds.length) {
-        cp.rounds = [{ round: 1, date: todayStr(), bg: '', guess: '', items: [], groupNotes: '', sealed: false }];
-      }
-      cp.practices = (cp.practices || []).filter((p) => !delSet.has(p.id));
-      cp.status = deriveArticleStatus(cp);
-      mergedNotes[artId] = cp;
+      mergedNotes[artId] = cleanSingleNote(ln, artId, delSet);
       return;
     }
     if (rn && !ln) {
-      const cp = JSON.parse(JSON.stringify(rn));
-      cp.rounds = (cp.rounds || []).filter((rd) => !delSet.has(`rd_${artId}_${rd.round}`));
-      cp.rounds.forEach((rd) => {
-        rd.items = (rd.items || []).filter((it) => !delSet.has(it.id));
-      });
-      if (!cp.rounds.length) {
-        cp.rounds = [{ round: 1, date: todayStr(), bg: '', guess: '', items: [], groupNotes: '', sealed: false }];
-      }
-      cp.practices = (cp.practices || []).filter((p) => !delSet.has(p.id));
-      cp.status = deriveArticleStatus(cp);
-      mergedNotes[artId] = cp;
+      mergedNotes[artId] = cleanSingleNote(rn, artId, delSet);
       return;
     }
     const lArtTs = Number(ln.updatedAt || localTs);
@@ -495,21 +511,9 @@ export function mergeStates(localS, remoteS) {
   allDates.forEach((d) => {
     const ld = (lRk.days || {})[d];
     const rd = (rRk.days || {})[d];
-    if (ld && !rd) {
-      const cp = Object.assign(blankRikeDay(), JSON.parse(JSON.stringify(ld)));
-      cp.fitItems = (cp.fitItems || []).filter((it) => it && !delSet.has(it.id));
-      cp.readItems = (cp.readItems || []).filter((it) => it && !delSet.has(it.id));
-      cp.tasks = (cp.tasks || []).filter((it) => it && !delSet.has(it.id));
-      mergedDays[d] = cp;
-    } else if (rd && !ld) {
-      const cp = Object.assign(blankRikeDay(), JSON.parse(JSON.stringify(rd)));
-      cp.fitItems = (cp.fitItems || []).filter((it) => it && !delSet.has(it.id));
-      cp.readItems = (cp.readItems || []).filter((it) => it && !delSet.has(it.id));
-      cp.tasks = (cp.tasks || []).filter((it) => it && !delSet.has(it.id));
-      mergedDays[d] = cp;
-    } else {
-      mergedDays[d] = mergeRikeDay(ld, rd, localTs, remoteTs, delSet);
-    }
+    if (ld && !rd) mergedDays[d] = cleanSingleRikeDay(ld, delSet);
+    else if (rd && !ld) mergedDays[d] = cleanSingleRikeDay(rd, delSet);
+    else mergedDays[d] = mergeRikeDay(ld, rd, localTs, remoteTs, delSet);
   });
 
   const mergedMonths = Object.assign({}, rRk.months || {}, lRk.months || {});
@@ -521,33 +525,9 @@ export function mergeStates(localS, remoteS) {
   out.rike = { config: mergedConfig, days: mergedDays, months: mergedMonths };
 
   // 6. Cross-device reading progress & per-book last-read article merge
-  const mergedProgress = {};
-  const lProg = localS.readProgress || {};
-  const rProg = remoteS.readProgress || {};
-  new Set([...Object.keys(rProg), ...Object.keys(lProg)]).forEach((aid) => {
-    const lp = lProg[aid];
-    const rp = rProg[aid];
-    if (lp && !rp) mergedProgress[aid] = lp;
-    else if (rp && !lp) mergedProgress[aid] = rp;
-    else {
-      mergedProgress[aid] = Number(lp.updatedAt || 0) >= Number(rp.updatedAt || 0) ? lp : rp;
-    }
-  });
+  const mergedProgress = mergeTimestampedMap(localS.readProgress, remoteS.readProgress);
   out.readProgress = mergedProgress;
-
-  const mergedBookLast = {};
-  const lBookLast = localS.bookLastArt || {};
-  const rBookLast = remoteS.bookLastArt || {};
-  new Set([...Object.keys(rBookLast), ...Object.keys(lBookLast)]).forEach((bid) => {
-    const lb = lBookLast[bid];
-    const rb = rBookLast[bid];
-    if (lb && !rb) mergedBookLast[bid] = lb;
-    else if (rb && !lb) mergedBookLast[bid] = rb;
-    else {
-      mergedBookLast[bid] = Number(lb.updatedAt || 0) >= Number(rb.updatedAt || 0) ? lb : rb;
-    }
-  });
-  out.bookLastArt = mergedBookLast;
+  out.bookLastArt = mergeTimestampedMap(localS.bookLastArt, remoteS.bookLastArt);
 
   // Hydrate local scroll positions from newer synced readProgress
   const nextPositions = Object.assign({}, localS.readPositions || {});

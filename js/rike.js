@@ -416,17 +416,6 @@ export function deleteRikeCheckItem(kind, itemId) {
   });
 }
 
-// Backward-compatible MIT wrappers
-export function addRikeTask() {
-  addRikeCheckItem('mit');
-}
-export function toggleRikeTask(tid) {
-  toggleRikeCheckItem('mit', tid);
-}
-export function deleteRikeTask(tid) {
-  deleteRikeCheckItem('mit', tid);
-}
-
 export function rolloverUnfinishedTasks() {
   const d = getRikeDay(rikeSelectedDate);
   const unfinished = (d.tasks || []).filter((t) => !t.done);
