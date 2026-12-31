@@ -44,6 +44,7 @@ let tId = null;
 let tEndTs = 0;
 let lastIsMobileViewport = window.innerWidth <= 820;
 let lastPopDragTs = 0;
+let activePopFilterItemId = null;
 
 const isTouchDevice = () => 'ontouchstart' in window || navigator.maxTouchPoints > 0;
 
@@ -1265,37 +1266,62 @@ export function renderReader() {
 }
 
 // ==================== POPOVERS & TEXT SELECTION ====================
-export function refreshNotePopoverContent(paraIdx) {
+export function refreshNotePopoverContent(paraIdx, focusItemId) {
+  if (focusItemId !== undefined) {
+    activePopFilterItemId = focusItemId || null;
+  }
   const a = curArt();
   const n = getArtNote(a.id, false);
-  const items = [];
+  const allItems = [];
   if (n && n.rounds) {
     n.rounds.forEach((rd, rIdx) => {
       (rd.items || []).forEach((it) => {
-        if (it.paraIdx === paraIdx) items.push({ ...it, roundNum: rd.round, rIdx });
+        if (it.paraIdx === paraIdx) allItems.push({ ...it, roundNum: rd.round, rIdx });
       });
     });
   }
-  if (!items.length) {
+  if (!allItems.length) {
     hideNotePopover();
     return false;
   }
 
-  document.getElementById('notePopTitle').textContent = `第 ${paraIdx + 1} 段批注（${items.length} 条）`;
+  let items = allItems;
+  const isSingle = !!activePopFilterItemId;
+  if (isSingle) {
+    const matched = allItems.filter((it) => it.id === activePopFilterItemId);
+    if (!matched.length) {
+      hideNotePopover();
+      return false;
+    }
+    items = matched;
+  }
+
+  document.getElementById('notePopTitle').textContent = isSingle
+    ? `划词批注 · 第 ${paraIdx + 1} 段`
+    : `第 ${paraIdx + 1} 段批注（${allItems.length} 条）`;
   document.getElementById('notePopAddBtn').onclick = () => {
     hideNotePopover();
     annotateParagraph(paraIdx);
   };
-  document.getElementById('notePopBody').innerHTML = items
-    .map(
-      (it) => `
+
+  const showAllBtnHtml =
+    isSingle && allItems.length > 1
+      ? `<div style="margin-top:8px; text-align:center;">
+          <button type="button" class="btn btn-xs btn-ghost" onclick="refreshNotePopoverContent(${paraIdx}, null)">查看本段全部批注（${allItems.length} 条）</button>
+        </div>`
+      : '';
+
+  document.getElementById('notePopBody').innerHTML =
+    items
+      .map(
+        (it) => `
     <div class="note-pop-item ${it.color && it.color !== 'none' ? 'c-' + it.color : ''}">
       <div class="between" style="margin-bottom:4px;">
         <span class="muted">第${it.roundNum}读 · ${esc(it.time)}</span>
         ${renderColorDots(it.id, it.color, paraIdx)}
       </div>
       ${it.quote ? `<div class="margin-card-quote">“${esc(it.quote)}”</div>` : ''}
-      <div style="white-space:pre-wrap;">${it.text ? esc(it.text) : '<span class="muted">（仅划线，点“改”可补写眉批）</span>'}</div>
+      <div style="white-space:pre-wrap;">${it.text ? esc(it.text) : '<span class="muted">（仅划线，点“改文字”可补写眉批）</span>'}</div>
       <div class="flex" style="justify-content:flex-end; margin-top:5px; gap:3px;">
         <button class="btn btn-xs btn-ghost" onclick="hideNotePopover(); editNoteText('${it.id}');">改文字</button>
         <button class="btn btn-xs btn-ghost" onclick="hideNotePopover(); focusNoteItem('${it.id}');">右侧定位</button>
@@ -1303,22 +1329,23 @@ export function refreshNotePopoverContent(paraIdx) {
       </div>
     </div>
   `
-    )
-    .join('');
+      )
+      .join('') + showAllBtnHtml;
   return true;
 }
 
-export function showNotePopover(ev, paraIdx) {
+export function showNotePopover(ev, paraIdx, focusItemId = null) {
   ev.stopPropagation();
   hideFnPopover();
-  if (!refreshNotePopoverContent(paraIdx)) return;
+  if (!refreshNotePopoverContent(paraIdx, focusItemId)) return;
 
   const pop = document.getElementById('notePopover');
   pop.classList.add('show');
   const rect = ev.target.getBoundingClientRect();
   const pw = pop.offsetWidth || Math.min(390, window.innerWidth - 24);
   const ph = pop.offsetHeight || 220;
-  const left = Math.max(12, Math.min(window.innerWidth - pw - 12, rect.left - pw + 40));
+  const preferredLeft = focusItemId ? rect.left : rect.left - pw + 40;
+  const left = Math.max(12, Math.min(window.innerWidth - pw - 12, preferredLeft));
   let top = rect.bottom + 8;
   if (top + ph > window.innerHeight - 12) top = Math.max(60, rect.top - ph - 8);
   top = Math.max(12, Math.min(window.innerHeight - Math.min(ph, 120) - 12, top));
@@ -1327,6 +1354,7 @@ export function showNotePopover(ev, paraIdx) {
 }
 
 export function hideNotePopover() {
+  activePopFilterItemId = null;
   document.getElementById('notePopover')?.classList.remove('show');
 }
 
@@ -1368,7 +1396,7 @@ export function hideFnPopover() {
 export function onMarkClick(ev, id) {
   ev.stopPropagation();
   const paraWrap = ev.target.closest('.para-wrap');
-  if (paraWrap) showNotePopover(ev, parseInt(paraWrap.dataset.pidx, 10));
+  if (paraWrap) showNotePopover(ev, parseInt(paraWrap.dataset.pidx, 10), id);
   focusNoteItem(id);
 }
 
